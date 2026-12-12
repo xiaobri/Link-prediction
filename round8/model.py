@@ -24,7 +24,7 @@ class SharedRanker(nn.Module):
         logits = self.gate(context).reshape(-1, 2, 8, 8)
         return (logits + self.prior).softmax(dim=-2)
 
-    def forward(self, x: Tensor) -> Tensor:
+    def mix(self, x: Tensor) -> Tensor:
         batch, candidates, _ = x.shape
         # Every row of the candidate set repeats the identical source context.
         weights = self.kernels(x[:, 0, 112:])
@@ -34,4 +34,7 @@ class SharedRanker(nn.Module):
                            torch.bmm(decay, weights[:, 0]).reshape(batch, candidates, 32),
                            torch.bmm(lag, weights[:, 1]).reshape(batch, candidates, 16),
                            x[:, :, 112:]), dim=-1)
-        return self.scorer(mixed).squeeze(-1)
+        return mixed
+
+    def forward(self, x: Tensor) -> Tensor:
+        return self.scorer(self.mix(x)).squeeze(-1)
