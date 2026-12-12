@@ -49,3 +49,7 @@ done
 python -m round8.run test
 python -m round8.report test --groups
 ```
+
+## 仅验证集的附加诊断
+
+主模型选择规则不变。为检查 adaptive 是否利用了图内的查询差异，另运行 `python -m round8.diagnose`。每个种子冻结 adaptive 的全部参数，按图在该图全部训练查询上求 softmax 后的权重矩阵均值，用它替代该图验证时每条查询的动态权重。源节点上下文仍传给最终打分器。使用全部验证候选和同一评测器，按时间块配对比较。该诊断需要知道图归属，仅用于分析同一模型推理时对动态权重的依赖，无法替代独立训练的 static 对照。
