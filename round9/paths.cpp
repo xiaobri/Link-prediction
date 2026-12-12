@@ -10,7 +10,7 @@
 namespace py = pybind11;
 using namespace std;
 template <class T> using Array = py::array_t<T, py::array::c_style>;
-constexpr int HISTORY=16, WINDOW=8, LIMIT=4, WIDTH=16;
+constexpr int HISTORY=16, WINDOW=8, DEFAULT_LIMIT=4, WIDTH=16;
 
 struct Counter {
     int count=0, stamp=-1;
@@ -79,8 +79,8 @@ struct Stream {
         move_backward(visits.begin(),visits.begin()+pos,visits.begin()+pos+1);
         visits[0]=current;
     }
-    void read(int u,int v,int t,uint8_t *out) const {
-        fill_n(out,LIMIT*WIDTH,0);
+    void read(int u,int v,int t,uint8_t *out,int limit) const {
+        fill_n(out,limit*WIDTH,0);
         const auto &visits=nodes[u].recent;
         if(!nodes[v].incoming && !nodes[v].outgoing) return;
         uint64_t keys[HISTORY];
@@ -90,7 +90,7 @@ struct Stream {
             __builtin_prefetch(&links.table[links.bucket(keys[len])],0,1);
         }
         int kept=0;
-        for(int j=0;j<len && kept<LIMIT;++j) {
+        for(int j=0;j<len && kept<limit;++j) {
             int h=visits[j].h;
             if(h==u || h==v) continue;
             const Record &p=links.table[links.find(keys[j])];
@@ -113,13 +113,14 @@ struct Stream {
     }
 };
 
-void replay(Array<int> events,Array<int64_t> rows,int n,Array<int> ids,Array<uint8_t> out) {
+void replay(Array<int> events,Array<int64_t> rows,int n,Array<int> ids,Array<uint8_t> out,
+            int limit) {
     auto e=events.unchecked<2>();
     auto r=rows.unchecked<1>();
     auto d=ids.unchecked<2>();
     auto y=out.mutable_unchecked<4>();
-    if(n<=0 || e.shape(1)!=3 || d.shape(0)!=r.shape(0) || d.shape(1)<1 ||
-       y.shape(0)!=r.shape(0) || y.shape(1)!=d.shape(1) || y.shape(2)!=LIMIT ||
+    if(n<=0 || limit<1 || limit>HISTORY || e.shape(1)!=3 || d.shape(0)!=r.shape(0) ||
+       d.shape(1)<1 || y.shape(0)!=r.shape(0) || y.shape(1)!=d.shape(1) || y.shape(2)!=limit ||
        y.shape(3)!=WIDTH) throw invalid_argument("Invalid shape");
     py::gil_scoped_release release;
     int last=-1;
@@ -149,7 +150,7 @@ void replay(Array<int> events,Array<int64_t> rows,int n,Array<int> ids,Array<uin
         #pragma omp parallel for schedule(dynamic,8) num_threads(10) if(end-i>=128)
         for(int row=i;row<end;++row) {
             int u=e(r(row),0);
-            for(int k=0;k<d.shape(1);++k) stream.read(u,d(row,k),t,&y(row,k,0,0));
+            for(int k=0;k<d.shape(1);++k) stream.read(u,d(row,k),t,&y(row,k,0,0),limit);
         }
         i=end;
     }
@@ -157,5 +158,5 @@ void replay(Array<int> events,Array<int64_t> rows,int n,Array<int> ids,Array<uin
 
 PYBIND11_MODULE(paths,m) {
     m.def("replay",&replay,py::arg("events"),py::arg("rows"),py::arg("n"),
-          py::arg("ids"),py::arg("out").noconvert());
+          py::arg("ids"),py::arg("out").noconvert(),py::arg("limit")=DEFAULT_LIMIT);
 }
