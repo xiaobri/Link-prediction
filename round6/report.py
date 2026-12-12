@@ -12,8 +12,12 @@ def block_interval(delta: np.ndarray, groups: np.ndarray) -> np.ndarray:
     _, keys = np.unique(groups, return_inverse=True)
     n = np.bincount(keys)
     sums = np.bincount(keys, weights=delta)
-    draws = np.random.default_rng(4006).integers(len(n), size=(10000, len(n)))
-    return np.quantile(sums[draws].sum(1)/n[draws].sum(1), [.025, .975])
+    rng = np.random.default_rng(4006)
+    estimates = np.empty(10000)
+    for start in range(0, len(estimates), 100):
+        draws = rng.integers(len(n), size=(100, len(n)))
+        estimates[start:start+100] = sums[draws].sum(1)/n[draws].sum(1)
+    return np.quantile(estimates, [.025, .975])
 
 
 def report(name: str, split: str) -> None:

@@ -62,3 +62,7 @@ for DATASET in lastfm subreddit; do
     python -m round6.report "$DATASET" val test
 done
 ```
+
+## 附加审计
+
+可运行 `python -m round6.check_patterns lastfm train val test`，将 lastfm 换成 subreddit 即可核对另一图。该审计按用户稳定排序，从各时间桶的最后一行独立构造历史，再为每个面板等距抽取 512 条查询，对照全部 40 个新特征。为检验第四轮查询重叠的影响，额外提供 `python -m round6.overlap lastfm`，可替换成 subreddit 或 wiki。此检查需要本地已有第四轮各评测面板，只从汇总分母和分子中移除对应事件行，历史更新保持原样。此项分析不参与模型选择，也不能替代官方全测试集指标。
