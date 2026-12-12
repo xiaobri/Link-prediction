@@ -10,6 +10,19 @@ from round10.report import PAIRS, SEEDS, bootstrap
 
 
 class StabilityTests(unittest.TestCase):
+    def test_mask_keeps_multiplicity_and_drops_unrepresented_blocks(self) -> None:
+        times = np.array([10, 10, 11, 12])
+        counts = np.array([1, 4, 7, 2])
+        mask = np.array([True, False, False, True])
+        values = np.array([[1., 1., 1., .5], [.5, 1., 1., .25], [1., .5, .5, 1.]])
+        with (patch.object(stability, "calendar", return_value=(times, counts)),
+              patch.object(stability, "subsets", return_value={"first": mask}),
+              patch.object(np, "load", side_effect=values.repeat(3, axis=0))):
+            mass, weights = stability.block_totals("coin", "transfer", "test", "first")
+        np.testing.assert_array_equal(weights, [1, 2])
+        np.testing.assert_allclose(mass[0, 0], [-.5, -.5])
+        np.testing.assert_allclose(mass[1, 2], [0., 1.])
+
     def test_crossed_totals_match_explicit_event_expansion(self) -> None:
         blocks = np.array([10, 10, 30, 40])
         mult = np.array([3, 1, 1, 2])
