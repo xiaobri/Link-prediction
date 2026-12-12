@@ -183,7 +183,7 @@ struct History {
         auto b = ids.unchecked<2>();
         auto z = out.mutable_unchecked<3>();
         if(t <= now || a.shape(0) != b.shape(0) || z.shape(0) != b.shape(0)
-           || z.shape(1) != b.shape(1) || z.shape(2) != N)
+           || z.shape(1) != b.shape(1) || (z.shape(2) != N && z.shape(2) != 88))
             throw invalid_argument("bad query time or shape");
         vector<int> rank(m), changed(m);
         for(int i = 0; i < a.shape(0); ++i) {
@@ -281,6 +281,7 @@ struct History {
                 f[84] = v.n ? L(y.n-v.prior)-L(count) : 0;
                 f[85] = y.t >= 0 ? L(dt)-L(y.n) : 0;
                 f[86] = L(x.changes); f[87] = L(v.switches);
+                if(z.shape(2) == 88) continue;  // Only the frozen full model features.
                 // A reply means an observed return to a page after a different editor.
                 // Statistics of latency and editor pairs never include the query itself.
                 f[88] = L(x.replies); f[89] = share_of(x.replies, x.n);

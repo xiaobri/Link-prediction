@@ -22,11 +22,11 @@ def normalize(x: Tensor, mean: Tensor, scale: Tensor) -> Tensor:
     return ((x.float() - mean) * scale).clamp_(-8, 8)
 
 
-def official_metric(scores: np.ndarray, ids: np.ndarray) -> np.ndarray:
+def official_metric(scores: np.ndarray, ids: np.ndarray, name: str = "tgbl-wiki") -> np.ndarray:
     from tgb.linkproppred.evaluate import Evaluator
     if scores.shape != ids.shape or not np.isfinite(scores).all() or (ids[:, 0] < 0).any():
         raise ValueError("Invalid candidate scores")
-    evaluator = Evaluator(name="tgbl-wiki")
+    evaluator = Evaluator(name=name)
     rr = np.empty(len(ids))
     total = 0.
     sizes = (ids >= 0).sum(1)
