@@ -6,7 +6,15 @@
 
 [第七轮报告](RESULTS.md) · [实验设计与复现](round7/PLAN.md) · [源码](round7/)
 
-tgbl-review-v2 全量测试 MRR 为 **0.56103 ± 0.00011**。这是使用 TGB 官方候选和评测器的本地五种子成绩，高于 [TGB 榜首 GraphMixer](https://tgb.complexdatalab.com/docs/leader_linkprop/) 的 0.521。未提交官方榜单。其他已发表结果及评测争议详见报告。
+在 14,177,273 条测试事件上使用 TGB v2 官方候选与评测器。三张图上五个独立模型的平均 MRR 都高于核查时的官方榜首与 ClockRace 报告值。结果来自本地复测，尚未提交榜单。
+
+| 数据集 | [官方榜首](https://tgb.complexdatalab.com/docs/leader_linkprop/) | [ClockRace](https://arxiv.org/pdf/2611.35910#page=7) | 本轮测试 MRR | 相对榜首的绝对差 |
+|---|---:|---:|---:|---:|
+| tgbl-review-v2 | GraphMixer 0.521 | 0.5398 | **0.56103 ± 0.00011** | +0.04003 |
+| tgbl-flight-v2 | TPNet 0.884 | 0.9085 | **0.91798 ± 0.00004** | +0.03398 |
+| tgbl-coin-v2 | TPNet 0.832 | 0.8691 | **0.88936 ± 0.00032** | +0.05736 |
+
+主模型在稀疏交互历史上计算不同时间尺度的活跃度，并在每张图上分别使用商品共现、航线周期或交易路径等特征。Flight 的五个种子均超过已核查的 CRAFT-R 报告值 0.9139。Review 和 Coin 还存在更高但评测可比性有争议的成绩，详见[完整对照与限制](RESULTS.md)。
 
 ## 第六轮跨图评测
 
