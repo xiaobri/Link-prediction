@@ -2,7 +2,13 @@
 
 动态链路预测实验，研究历史交互顺序、负采样分布和重复访问对排序的影响。
 
-## 最新结果 · 第六轮跨图评测
+## 最新结果 · 第七轮 TGB 正式榜单任务
+
+[第七轮报告](RESULTS.md) · [实验设计与复现](round7/PLAN.md) · [源码](round7/)
+
+tgbl-review-v2 全量测试 MRR 为 **0.56103 ± 0.00011**。这是使用 TGB 官方候选和评测器的本地五种子成绩，高于 [TGB 榜首 GraphMixer](https://tgb.complexdatalab.com/docs/leader_linkprop/) 的 0.521。未提交官方榜单。其他已发表结果及评测争议详见报告。
+
+## 第六轮跨图评测
 
 在 LastFM 和 Subreddit 上测试同一个假设。预测下一次交互时，过去访问目标的顺序和相邻事件的时间间隔能否帮助排序？
 
@@ -15,7 +21,7 @@
 
 本轮主模型分别超过 [GTGT 附录中的 DyGFormer](https://arxiv.org/pdf/2611.16063#page=15) 0.395 和 [Smoothed Count 严格时间戳评测](https://arxiv.org/pdf/2609.35364#page=21) 0.7489。两张图没有独立的 TGB 官方排名。关于 LastFM 另一个 0.569 的报告值与候选口径、早期查询重叠和配对区间，请参阅完整报告。
 
-**[第六轮报告](RESULTS.md)** · [测试前锁定的方案](https://github.com/xiaobri/Link-prediction/tree/a592d105daa24ade84611c8f5ffe0bc562dad30d/round6) · [复现命令](round6/PLAN.md#复现) · [实现和审计](round6/)
+**[第六轮报告](ROUND6.md)** · [测试前锁定的方案](https://github.com/xiaobri/Link-prediction/tree/a592d105daa24ade84611c8f5ffe0bc562dad30d/round6) · [复现命令](round6/PLAN.md#复现) · [实现和审计](round6/)
 
 ## 第五轮 · tgbl-wiki-v2
 

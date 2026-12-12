@@ -61,3 +61,7 @@ for NAME in review coin flight; do
     python -m round7.report "$NAME" val test
 done
 ```
+
+## 仅在验证集补充的对照
+
+运行 `python -m round7.run review diagnose` 可在单独的五个模型中启用前 48 维输入，即基础特征与四个时间尺度的衰减计数，屏蔽各任务专用的最后 16 维。其他两图将 review 换为 coin 或 flight。该命令只在验证集计分，不参与主模型选择。主表沿用测试前锁定的 base 与 temporal。

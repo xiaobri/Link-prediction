@@ -39,6 +39,8 @@ def fit(root: Path, variants: list[str], smoke: bool) -> None:
         scale = std.clamp_min(.04).reciprocal()
         if variant == "base":
             scale[32:] = 0
+        elif variant == "decay":
+            scale[48:] = 0
         for seed in ([0] if smoke else SEEDS):
             torch.manual_seed(seed)
             net = network(64).cuda()
@@ -98,7 +100,7 @@ def evaluate(root: Path, split: str, variants: list[str], smoke: bool) -> None:
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("name", choices=SIZES)
-    p.add_argument("action", choices=["smoke", "train", "val", "test"])
+    p.add_argument("action", choices=["smoke", "train", "val", "test", "diagnose"])
     p.add_argument("--variants", nargs="+", choices=VARIANTS, default=list(VARIANTS))
     a = p.parse_args()
     init_gpu()
@@ -106,6 +108,14 @@ if __name__ == "__main__":
     if a.action == "smoke":
         fit(path, ["temporal"], True)
         evaluate(path, "val", ["temporal"], True)
+    elif a.action == "diagnose":
+        # Additional validation-only ablation. Never considered for the test panel.
+        fit(path, ["decay"], False)
+        evaluate(path, "val", ["decay"], False)
+        mult = np.load(path / "val_mult.npy")
+        scores = np.array([np.average(np.load(path / f"decay_{s}_val.npy"), weights=mult)
+                           for s in SEEDS])
+        print(a.name, "decay", scores.mean(), scores.std(ddof=1))
     elif a.action == "train":
         fit(path, a.variants, False)
     else:
