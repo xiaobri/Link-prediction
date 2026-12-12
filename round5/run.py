@@ -55,16 +55,17 @@ def predict(net: nn.Module, mean: Tensor, scale: Tensor, x: Tensor) -> np.ndarra
     return torch.cat(scores).numpy()
 
 
-def panel(split: str, smoke: bool) -> tuple[Tensor, np.ndarray]:
+def panel(split: str, smoke: bool, width: int) -> tuple[Tensor, np.ndarray]:
     n = 256 if smoke else None
-    return (torch.from_numpy(np.load(OUT / f"{split}.npy", mmap_mode="c")[:n]),
+    return (torch.from_numpy(np.load(OUT / f"{split}.npy", mmap_mode="c")[:n, :, :width]),
             np.load(OUT / f"{split}_ids.npy")[:n])
 
 
 def fit(args: argparse.Namespace) -> None:
-    x = torch.from_numpy(np.load(OUT / "train.npy", mmap_mode="c")[:2048 if args.smoke else None]).cuda()
+    raw = np.load(OUT / "train.npy", mmap_mode="c")
+    x = torch.from_numpy(raw[:2048 if args.smoke else None, :, :args.width]).contiguous().cuda()
     w = torch.from_numpy(np.load(OUT / "train_log_w.npy")[:len(x)]).cuda()
-    val, ids = panel("val", args.smoke)
+    val, ids = panel("val", args.smoke, args.width)
     # Balance positives and random candidates in the normalization statistics.
     sample = torch.cat((x[:, 0], x[:, -1])).float()
     std, mean = torch.std_mean(sample, dim=0)
@@ -73,7 +74,7 @@ def fit(args: argparse.Namespace) -> None:
         scale[48:] = 0
     for seed in args.seeds:
         torch.manual_seed(seed)
-        net = network(WIDTH).cuda()
+        net = network(args.width).cuda()
         opt = torch.optim.AdamW(net.parameters(), lr=.003, fused=True)
         for epoch in range(1, max(args.epochs)+1):
             net.train()
@@ -95,12 +96,12 @@ def fit(args: argparse.Namespace) -> None:
 
 
 def evaluate(args: argparse.Namespace) -> None:
-    x, ids = panel("test", False)
+    x, ids = panel("test", False, args.width)
     for seed in args.seeds:
         for epoch in args.epochs:
             key = OUT / f"{args.variant}_{seed}_{epoch}"
             state, mean, scale = torch.load(key.with_suffix(".pt"), weights_only=True)
-            net = network(WIDTH).cuda()
+            net = network(args.width).cuda()
             net.load_state_dict(state)
             rr = official_metric(predict(net, mean, scale, x), ids)
             print(key.name, "test", rr.mean(), "hit1", (rr == 1).mean())
@@ -109,12 +110,15 @@ def evaluate(args: argparse.Namespace) -> None:
 
 def main() -> None:
     p = argparse.ArgumentParser()
-    p.add_argument("--variant", choices=["basic", "full"], default="full")
+    p.add_argument("--variant", choices=["basic", "full", "reply"], default="full")
     p.add_argument("--seeds", type=int, nargs="+", default=list(SEEDS))
-    p.add_argument("--epochs", type=int, nargs="+", default=[10])
+    p.add_argument("--epochs", type=int, nargs="+", default=[20])
     p.add_argument("--test", action="store_true")
     p.add_argument("--smoke", action="store_true")
     args = p.parse_args()
+    args.width = WIDTH if args.variant == "reply" else 88
+    if args.smoke and args.test:
+        p.error("Smoke tests are for validation only")
     if args.smoke:
         args.seeds, args.epochs = [0], [1]
     args.start = time.monotonic()

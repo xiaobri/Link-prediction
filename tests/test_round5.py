@@ -58,6 +58,25 @@ class HistoryTests(unittest.TestCase):
         np.testing.assert_equal(sorted(ids[0, 1:3]), [1, 4])
         np.testing.assert_allclose(np.exp(weights).sum(), 200, rtol=1.e-6)
 
+    def test_latency_only_after_observed_response(self) -> None:
+        self.update([[0, 1, 1], [2, 1, 3], [1, 1, 5]])
+        f = self.features(10)
+        np.testing.assert_allclose(f[0, [88, 94, 103, 104]], [0, 0, np.log(8), np.log(3)])
+        self.update([[0, 1, 10], [1, 2, 11]])
+        f = self.features(12)
+        np.testing.assert_allclose(f[0, [88, 94, 98, 103]], [np.log(2), np.log(2), np.log(6), 0])
+        np.testing.assert_allclose(f[1, 114], np.log(2))
+
+    def test_official_ties_and_padding(self) -> None:
+        try:
+            from tgb.linkproppred.evaluate import Evaluator  # noqa: F401
+        except ImportError:
+            self.skipTest("Requires optional TGB checkout")
+        from round5.run import official_metric
+        scores = np.array([[1., 1., 0.], [1., 2., 10.]])
+        ids = np.array([[1, 2, 3], [1, 3, -1]])
+        np.testing.assert_allclose(official_metric(scores, ids), [2 / 3, .5])
+
     def test_invalid_ids(self) -> None:
         with self.assertRaises(ValueError):
             self.features(5, (-1, 1))

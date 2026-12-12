@@ -13,7 +13,7 @@ namespace py = pybind11;
 using namespace std;
 using I = py::array_t<int, py::array::c_style>;
 using O = py::array_t<float, py::array::c_style>;
-constexpr int N = 88;
+constexpr int N = 128;
 float L(int x) { return log1pf(float(max(0, x))); }
 float age(int t, int s) { return s < 0 ? 0 : L(t - s); }
 float share_of(int a, int b) { return float(a) / max(1, b); }
@@ -23,11 +23,14 @@ struct Visit {
     int t = -1, prev = -1, first = -1, n = 0, pos = 0, prior = 0;
     int returns = 0, switches = 0, last_switch = -1, consecutive = 0;
     float fast = 0, slow = 0;
+    int replies = 0, immediate = 0, last_delay = -1, last_other = -1;
+    float avg_delay = 0;
 };
 struct Page {
     int t = -1, prev = -1, first = -1, n = 0, distinct = 0;
     int editor = -1, other = -1, changes = 0, run = 0;
-    int jumps = 0, revisits = 0, firsts = 0;
+    int jumps = 0, revisits = 0, replies = 0, immediate = 0;
+    vector<int> times;
     array<float, 4> mass{}, arrivals{};
 };
 struct Step { int n = 0, t = -1, near = 0; };
@@ -37,7 +40,9 @@ struct User {
     vector<int> order;
     array<int, 4> recent{-1,-1,-1,-1};
     unordered_map<int, Visit> visits;
-    unordered_map<int, Step> hops;
+    unordered_map<int, Step> hops, answers;
+    int replies = 0, immediate = 0, unseen = 0;
+    float avg_delay = 0, avg_gap = 0;
 };
 struct History {
     const int m;
@@ -86,6 +91,22 @@ struct History {
             for(int j = 1; j < 4 && x.recent[j] >= 0; ++j)
                 ++paths[x.recent[j]*m + d].near;
             x.recent[0] = d;
+            if(x.t >= 0) x.avg_gap += (L(t-x.t) - x.avg_gap) / x.n;
+            if(y.editor >= 0 && y.editor != u && y.t < t) {
+                auto &rel = x.answers[y.editor];
+                ++rel.n;
+                rel.t = t;
+                if(seen) {
+                    v.last_delay = t - y.t;
+                    v.last_other = y.editor;
+                    ++v.replies; ++x.replies; ++y.replies;
+                    x.avg_delay += (L(v.last_delay)-x.avg_delay) / x.replies;
+                    v.avg_delay += (L(v.last_delay)-v.avg_delay) / v.replies;
+                    if(v.last_delay <= 300) {
+                        ++x.immediate; ++y.immediate; ++v.immediate;
+                    }
+                } else ++x.unseen;
+            }
             if(!same && x.last >= 0) {
                 ++x.changes;
                 ++x.visits.at(x.last).switches;
@@ -111,7 +132,7 @@ struct History {
             x.rapid += x.t >= 0 && t - x.t <= 300;
             x.run = same ? x.run+1 : 1;
             x.last = d; x.t = t;
-            y.firsts += !seen;
+            y.times.push_back(t);
             y.revisits += seen && !same;
             if(y.editor != u) {
                 y.other = y.t;
@@ -183,6 +204,16 @@ struct History {
                     hottest = max(hottest, changed[d]);
                 }
             }
+            int after = 0, hottest_after = 0, last_first = -1;
+            for(int d : x.order) if(changed[d]) {
+                const Page &p = pages[d];
+                int first = p.times[x.visits.at(d).prior];
+                last_first = max(last_first, first);
+                if(p.t > x.t) {
+                    ++after;
+                    hottest_after = max(hottest_after, changed[d]);
+                }
+            }
             for(int j = 0; j < b.shape(1); ++j) {
                 int d = b(i,j);
                 check(u, d);
@@ -250,6 +281,52 @@ struct History {
                 f[84] = v.n ? L(y.n-v.prior)-L(count) : 0;
                 f[85] = y.t >= 0 ? L(dt)-L(y.n) : 0;
                 f[86] = L(x.changes); f[87] = L(v.switches);
+                // A reply means an observed return to a page after a different editor.
+                // Statistics of latency and editor pairs never include the query itself.
+                f[88] = L(x.replies); f[89] = share_of(x.replies, x.n);
+                f[90] = share_of(x.immediate, x.replies); f[91] = x.avg_delay;
+                f[92] = x.avg_gap; f[93] = L(x.unseen);
+                f[94] = L(v.replies); f[95] = share_of(v.replies,v.n);
+                f[96] = share_of(v.immediate,v.replies); f[97] = v.avg_delay;
+                f[98] = L(v.last_delay); f[99] = L(y.replies);
+                f[100] = share_of(y.replies,y.n);
+                f[101] = share_of(y.immediate,y.replies);
+                f[102] = L(after);
+                int first = delta ? y.times[v.prior] : -1;
+                f[103] = age(t,first); f[104] = age(y.t,first);
+                f[105] = delta ? age(first,v.t) : 0;
+                f[106] = delta && first == last_first;
+                f[107] = delta && first > x.t;
+                f[108] = delta && y.t > x.t && delta == hottest_after;
+                f[109] = delta && v.last_other == y.editor;
+                f[110] = delta && x.replies ? fabsf(L(dt)-x.avg_delay) : 0;
+                f[111] = delta && v.replies ? fabsf(L(dt)-v.avg_delay) : 0;
+                f[112] = delta && v.replies ? L(dt)-L(v.last_delay) : 0;
+                f[113] = delta && x.replies ? L(dt)-x.avg_delay : 0;
+                Step outgoing, incoming;
+                if(y.editor >= 0 && y.editor != u) {
+                    auto a1 = x.answers.find(y.editor);
+                    if(a1 != x.answers.end()) outgoing = a1->second;
+                    const auto &hist = users[y.editor].answers;
+                    auto a2 = hist.find(u);
+                    if(a2 != hist.end()) incoming = a2->second;
+                }
+                f[114] = L(outgoing.n); f[115] = L(incoming.n);
+                f[116] = age(t,outgoing.t); f[117] = age(t,incoming.t);
+                f[118] = y.editor >= 0 && y.editor != u ? L(users[y.editor].n) : 0;
+                f[119] = y.editor >= 0 && y.editor != u ? L(users[y.editor].order.size()) : 0;
+                int newer = 0, priority = 0;
+                if(delta) for(int h : x.order) if(changed[h] && pages[h].t > y.t) {
+                    ++newer;
+                    priority += rank[h] < rank[d];
+                }
+                f[120] = L(newer); f[121] = L(priority);
+                f[122] = delta ? L(active)-L(newer) : 0;
+                f[123] = delta ? L(hottest)-L(delta) : 0;
+                f[124] = delta ? L(t-first)-L(dt) : 0;
+                f[125] = delta ? L(dt)-L(y.t-v.t) : 0;
+                f[126] = delta ? L(v.n)-L(delta) : 0;
+                f[127] = delta ? L(t-first)-L(t-last_first) : 0;
             }
         }
     }
