@@ -72,3 +72,9 @@ python -m round10.recency
 python -m round10.report joint test
 python -m round10.report transfer test
 ```
+
+## 补充复核
+
+以下检查在联合模型训练期间额外设计，均不改变预定比较和选择。对每个协议运行 `python -m round10.verify joint` 或 `python -m round10.verify transfer`，用 NumPy 双精度从相应源图的训练行独立重建均值和缩放，并逐份检查训练来源、参数以及已保存的标准化向量。
+
+另运行 `python -m round10.stability joint test` 和 `python -m round10.stability transfer test`。每次从已观测种子中有放回抽原来数量的配对种子，同图所有方法和种子共用一次时间块抽样。联合训练跨三图共享种子抽样，留图的三折分别抽种子。共 10,000 次，按事件次数加权，图间等权。仅有五个或三个种子，交叉重采样区间用于检查对训练随机性的敏感程度，无法覆盖新图、模型选择和全新训练环境的不确定性。
