@@ -1,0 +1,316 @@
+\documentclass[letterpaper]{article}
+\usepackage[preprint]{aaai2027}
+\usepackage[hyphens]{url}
+\usepackage{graphicx}
+\urlstyle{rm}
+\def\UrlFont{\rm}
+\usepackage{natbib}
+\usepackage{caption}
+\frenchspacing
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\pdfinfo{
+/TemplateVersion (2027.1)
+}
+\setcounter{secnumdepth}{0}
+\title{When Does Pooling Matter for Temporal Link Prediction?}
+\author{Anonymous Authors}
+\affiliations{}
+\begin{document}
+\maketitle
+
+\begin{abstract}
+A source that has never contacted a candidate may have interacted with several nodes that connect to it. How much does a link predictor gain by retaining which intermediate node supplied each piece of evidence? We compare two ways of encoding the same four historical records per candidate. One applies a nonlinear map to their sum. The other maps each record before summing. A six-event construction proves that the second ordering can distinguish histories that the first merges, even with an extensive shared history representation. In experiments on three Temporal Graph Benchmark tasks, both orderings improve over a strong aggregate-history model. Encoding first raises equal-graph mean reciprocal rank from 0.792211 to 0.794010 across five training seeds, yet exceeds pooling first by only 0.000010. The difference concentrates on first contacts in the flight network, where encoding first gains 0.002221 over pooling first. First contacts account for only 2.4\% of flight events but 71.9\% of the overall gain over the history model. We distinguish the value of the additional records from that of preserving their internal associations.
+\end{abstract}
+
+\section{Introduction}
+
+Consider ranking destinations for a flight departing from an airport. For an established route, the strongest evidence may be the number of departures to the same destination over the preceding week. For a new route, that count is zero for every destination never served before. An airport that the origin already serves may connect to a candidate destination. A second airport may share many incoming routes with that candidate. Which facts should the predictor combine before it assigns a score?
+
+One option is to count all the connections and summarize how recently the intermediate airports were visited. This can erase an association. Two candidates may have the same number of supporting flights, although only one draws most of that support from a recently visited airport. A network that reads a separate record for each intermediary can combine recency with support before aggregating. Whether the extra flexibility matters depends on the mix of queries and the information already present in the model.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/share.pdf}
+\caption{First contacts as a share of test events and as a share of the net MRR gain of Paths over Base. The latter weights each subgroup's mean gain by its event frequency. The two shares are close on Review and far apart on Coin and Flight.}
+\label{fig:share}
+\end{figure}
+
+The issue arises in several domains. A customer may have rated products that other customers reviewed before the candidate product. A payment address may have sent funds to an account that trades with a candidate recipient. These observations combine direct links with transitions inferred from sequences of visits by a common source. Both are available from the history of the graph, without encoding the numerical value of an identifier.
+
+We study three tasks from the Temporal Graph Benchmark (TGB) \citep{huang2023tgb}. They exhibit markedly different rates of repeated interaction. On Review, 99.8\% of test events are first contacts in the directed graph. On Coin the rate is 12.1\%, and on Flight it is 2.4\%. A single score averaged over events can therefore make substantial changes on previously unseen pairs look small. Figure~\ref{fig:share} shows that first contacts account for over 70\% of the observed gain on each graph, including Flight.
+
+Our study separates two empirical questions. First, what does a predictor gain when we augment an existing model of activity, periodicity, co-visits and two-hop counts with a small number of candidate-specific records? Second, holding the records, parameter count and training procedure fixed, what changes when the model encodes each record before summing? We use one set of learned weights across the three graphs for each method and training seed. A graph retains its own history. All three graphs supply supervision.
+
+Our main result is a difference in scale between these comparisons. Adding the records and their encoder improves mean reciprocal rank (MRR) on each graph in all five paired runs. Changing the aggregation order has a much smaller average effect. On Flight, the additional gain from encoding individual records is concentrated on routes with no forward history. On Coin, the simple pooled variant has a slightly higher overall mean. We give a constructive account of what pooling can erase, a controlled test of how often that capacity helps, and a decomposition that relates first-contact performance to the reported event-level metric.
+
+\section{Related Work}
+
+\paragraph{Temporal graph histories.}
+GraphMixer uses fixed time encoding and multilayer perceptrons to model recent interactions \citep{cong2023graphmixer}. DyGFormer builds representations from historical neighborhoods and encodes neighbor co-occurrence \citep{yu2023dygformer}. Recent work also asks how far compact historical summaries can go. CRAFT studies link prediction without learned node memory or conventional neighborhood aggregation \citep{yi2025craft}. Smoothed counts provide a low-parameter reference \citep{qarkaxhija2026smoothed}, and ClockRace maintains time-referenced records for pairs and nodes \citep{keskivalkama2026clockrace}. We use a strong history model in both comparisons because decayed activity, repeated visits and calendar structure can already explain many future links.
+
+\paragraph{Intermediate nodes and temporal walks.}
+Causal anonymous walks use temporal structure to describe the relationship between two nodes \citep{wang2021caw}. TNCN groups multi-hop common neighbors for link prediction \citep{zhang2025tncn}. TPNet uses a projection of the temporal walk matrix to capture relative position \citep{lu2024tpnet}. HAWKEYE constructs structural features for individual historical neighbors, including cohesive bridges \citep{ding2026hawkeye}. Our records can contain reverse edges and transitions inferred from successive targets. The events behind a record need only precede the query. They need not form a time-increasing walk. We examine the effect of aggregating these records at two different points in the same network.
+
+\paragraph{Learning from sets.}
+Applying a shared transformation and then summing is a standard permutation-invariant construction \citep{zaheer2017deepsets}. Here, the visit rank is an attribute of an intermediary. Reordering complete records preserves that rank, whereas separately summing their fields can erase the association of rank with other quantities. The distinction is important when the predictor also receives many aggregate statistics that might reconstruct the same information.
+
+\section{Historical Evidence for a Candidate}
+\subsection{Queries and Time}
+
+An event $(u,v,t,w)$ records a directed interaction from source $u$ to destination $v$ at time $t$, with optional weight $w$. A query specifies $(u,t)$ and a candidate set $C$. For each $v\in C$ we compute a scalar score using only the history
+\[
+ {\cal H}_t = \{(a,b,s,w) : s<t\}.
+\]
+We retain multiplicity and stream order in this history. All queries at one timestamp see the same state. Only after scoring those queries do we insert the events at that timestamp. Once an entire timestamp belongs to the past, its file order can affect recency ranks. The current event's weight, candidate position and numerical node identifiers never enter the scorer as features.
+
+Let $N_{ab}(t)$ count earlier directed events from $a$ to $b$, and let $T_{ab}(t)$ be the most recent such time when the count is positive. A positive query is a \emph{first contact} if $N_{uv}(t)=0$ and a \emph{repeat} otherwise. First contacts include the case $N_{vu}(t)>0$. We separate these on Flight, where the reverse route can be a strong predictor. Either endpoint may already have a long interaction history.
+
+\subsection{Shared History Model}
+
+We call the reference model \textsc{Base}. It combines a 128-dimensional input with learned mixtures of temporal responses. We summarize the input here to make clear what an additional record must contribute. The supplement specifies the full layout and update rules.
+
+The first 64 coordinates describe the two endpoints, their directed interaction history, and aggregate structural evidence. These include visit frequencies, ages, distinct neighbor counts, previous edge weights and membership in a fixed prefix of historical neighbors. On a source's first visit to a target, we increment co-visit counts with up to eight of its recent distinct targets. At query time we summarize these counts against a candidate. We also count direct links between the candidate and the source's four most recent distinct targets, keeping both directions. These operations give Base access to indirect connections even when the queried pair has never interacted.
+
+The next 48 coordinates describe activity on fixed time scales. For an event stream $E$, an exponential response is
+\[
+ D_\tau(E,t)=\log\!\left(1+\sum_{e\in E:\,t_e<t}
+                       \exp(-(t-t_e)/\tau)\right).
+\]
+We compute eight responses each for inflow and outflow at $v$ and for the ordered pairs $(u,v)$ and $(v,u)$. We also count visits in eight individual past day bins for each direction of the pair. A final 16 coordinates describe the source, including its decayed activity, repetition and switching behavior.
+
+The source context determines two $8\times8$ matrices of mixing weights, one for exponential responses and one for day bins. A two-layer network maps the context to logits. We add three times the identity to each logit matrix and apply softmax down each column. For a standardized response vector $d$ and its matrix $A$, the output is $A^\top d$. Thus each output mixes measurements on fixed scales. The source context is identical for every candidate in a query. We denote the resulting 128-dimensional representation by $x_{uvt}$.
+
+\subsection{Candidate-Specific Records}
+
+Let $L_k(z)$ denote the last $k$ distinct destinations of $z$, ordered by recency. When consuming a past event $z\to v$ at time $s$, we read $L_8(z)$ before updating it. For each $h$ on that list other than $v$, we increment a transition count $M_{hv}$ and set its latest timestamp to $s$. Each event contributes at most once to any given transition. Returning to a previously visited destination can contribute again. A transition $h\to v$ means that a common source visited $h$ before visiting $v$ in stream order. Other events may separate the visits, and the transition source may equal the query source.
+
+For a candidate $v$, scan $L_{16}(u)$, ignoring $u$ and $v$ themselves. Retain the first four intermediaries $h$ with
+\[
+ N_{hv}+N_{vh}+M_{hv}+M_{vh}>0 .
+\]
+Each retained node supports at least one observable pattern. For example, a direct link gives $u\to h\to v$ or $u\to h\leftarrow v$. A transition can give a common-source pattern $u\to h\leftarrow z\to v$. We use the term \emph{path record} for this local evidence and allow repeated nodes across the pattern.
+
+The record $z_h$ contains a validity bit, the original rank of $h$ in the list, the frequency and age of $u\to h$, and the incoming and outgoing counts of $h$. We add the counts and ages for the two direct and two transition directions, a degree-normalized transition strength and the absolute difference between the last $u\to h$ time and the most recent supporting event. We store each record in 16 bytes using log quantization, then scale individual fields by fixed positive constants. Zero records pad unused slots. This adds 64 bytes per candidate to the 256-byte history input.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/separation.pdf}
+\caption{Two histories with identical pooled inputs. Only the source of event 4 changes. Panel B shows quantized recency rank and forward count for the two supported intermediaries. In panel C, $g(k)=\mathrm{SiLU}(k/24)$. Each ordering applies the same one-unit map. The individual records retain the association of rank with count, which the column totals erase. We omit the equal residual terms.}
+\label{fig:separation}
+\end{figure*}
+
+\subsection{A Matched Comparison of Aggregation Order}
+
+For $Z=(z_1,\ldots,z_4)$, let $S=\sum_i z_i$. Define
+$f(z)=W_2\,\mathrm{SiLU}(W_1z)$, with hidden width 32 and output width 16. Both maps omit biases, so $f(0)=0$. The two alternatives produce
+\begin{align}
+ r_{\mathrm{Pooled}}(Z)&=S+f(S), \label{eq:pooled}\\
+ r_{\mathrm{Paths}}(Z)&=S+\sum_{i=1}^4 f(z_i). \label{eq:paths}
+\end{align}
+The residual $S$ gives both methods direct access to the same sums. Equations~\ref{eq:pooled} and~\ref{eq:paths} are invariant to a permutation of whole records. The difference is whether an interaction between two fields can be computed while both are still attached to the same intermediary.
+
+We concatenate $r$ with $x_{uvt}$ and score the resulting vector with a network of hidden widths 96 and 48, SiLU activations and dropout 0.1 after the first activation. Each new model has 24,417 parameters. Base uses the same scoring architecture on $x_{uvt}$ alone and has 21,857 parameters. The comparison with Base changes both the evidence and model capacity. The Pooled--Paths comparison fixes the parameter count, inputs, optimization schedule and seed-specific initialization. Paths performs four encoder evaluations per candidate, including padding, versus one for Pooled.
+
+\paragraph{Proposition 1 (loss of association).}
+There exist two directed histories with equal Base inputs and equal column sums of the quantized path records for a fixed query. Every Pooled scorer with common weights and preprocessing assigns these histories equal scores in exact arithmetic. A Paths scorer of the stated widths can assign different scores.
+
+\paragraph{Construction.}
+Figure~\ref{fig:separation} shows the two histories. The latest target $d$ has no link to $v$. Swapping the source of an older event preserves the most recent times for both supported links. It exchanges their counts while leaving their ranks fixed. The aggregate structural features and temporal responses agree. A single hidden unit reading the scaled sum of rank and count receives $(21,30)/24$ in one history and $(26,25)/24$ in the other. Strict convexity of SiLU on this interval separates the sums of its outputs. Appendix A verifies the equalities, gives the full proof and specifies an executable example. This is an existence result. Its empirical relevance depends on the distribution of histories.
+
+\paragraph{Cost.}
+The additional history maintains recent lists and sparse bidirectional counts for pairs that have interacted or participated in a transition. With $m$ events, there are at most $9m$ occupied unordered keys. Under expected constant-time hash access, each update scans at most eight recent targets and moves at most sixteen entries. A candidate needs at most sixteen key lookups. Storage grows with the number of distinct pairs even though the work per candidate is bounded. Appendix B accounts separately for the neural operations and cached inputs.
+
+\section{Experimental Design}
+\subsection{Three Event Streams}
+
+We use the v2 releases of \texttt{tgbl-review}, \texttt{tgbl-coin} and \texttt{tgbl-flight}. They provide product reviews, transfers and flights with different recurrence patterns. All use a destination-ranking task, so the same scoring function can process each stream. We use the official temporal splits and the complete validation and test negative lists. Table~\ref{tab:datasets} gives the evaluation sizes. Review has 100 negatives per query, and the other tasks have 20. We never subsample test candidates.
+
+\begin{table}[t]
+\centering
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Graph & Test events & Distinct queries & First \\
+\midrule
+Review & 728,919 & 720,634 & 99.83\% \\
+Coin & 3,421,411 & 3,360,267 & 12.14\% \\
+Flight & 10,026,943 & 4,744,992 & 2.42\% \\
+\bottomrule
+\end{tabular}
+\caption{Test populations. Distinct queries count unique positive $(u,v,t)$ triples. First-contact rates weight all events.}
+\label{tab:datasets}
+\end{table}
+
+\paragraph{Training queries.}
+We use approximately the first 60\% of each training stream, ending at a timestamp boundary, to define a fixed historical neighbor pool. From the remaining training rows we sample 131,072 queries on Review and 262,144 each on Coin and Flight without replacement. Every event updates the state even when omitted from the supervision sample. Up to half of each negative list comes from distinct historical neighbors. We draw the remaining candidates uniformly without replacement outside this pool from the integer range of public destination IDs. Both steps exclude every positive for the source at that time. The ID range can include inactive nodes. At evaluation the historical pool covers the full training period. Appendix C gives the sampling procedure and the distinction between this pool and the evolving graph state.
+
+\paragraph{Joint optimization.}
+For each query we minimize the listwise cross-entropy
+\[
+ {\cal L}(u,v,t)=\log\sum_{c\in C}\exp s(u,c,t)-s(u,v,t),
+\]
+where $v$ is the observed destination. Scoring one candidate does not use information about the others. The loss compares their scores during training. Each epoch alternates one minibatch per graph for 256 cycles, with batch sizes 512, 1024 and 1024 in the order of Table~\ref{tab:datasets}. This gives each graph the same number of updates. We train with AdamW for 12 epochs, using a learning rate of 0.003 for nine epochs and 0.0006 for the final three. We retain the last checkpoint. Each graph uses its own state, and all three share a training-only standardization and neural parameters.
+
+\paragraph{Selection.}
+We trained the two alternatives with seeds 0 through 4. We fixed the model definitions and selection criterion before scoring the test panels. We selected one method for all graphs by averaging the five validation MRRs for each graph, then averaging equally across graphs. Paths obtained 0.767268 and Pooled 0.767258. Paths won three of the five seed-level comparisons. We retained both models for reporting. Equal weighting prevents the ten million Flight events from dominating selection.
+
+\subsection{Evaluation and Uncertainty}
+
+For each positive let $G$ be the number of negative scores strictly higher and $E$ the number equal to its score. The midrank is $r=1+G+E/2$. The primary metric is MRR, the TGB measure of how highly the true destination ranks. We also compute Hits@$k$ as the fraction with $r\leq k$. Identical triples have the same public negative list and history. We score each distinct triple once, then restore its multiplicity $m_i$ in the mean
+\[
+ \mathrm{MRR}=\frac{\sum_i m_i/r_i}{\sum_i m_i}.
+\]
+We check the restored results against the official evaluator for every batch. On Flight, treating distinct triples as equally frequent would discard more than half of the event weight.
+
+We report the mean and sample standard deviation across five independently trained models per method. We also compute paired time-block intervals. First we average the reciprocal-rank difference across seeds for each triple. Then we resample blocks with replacement, retaining all observations and multiplicities in each sampled block. We use six-hour blocks for Coin and day blocks for Review and Flight. The 2.5th and 97.5th percentiles of 10,000 resamples form the reported intervals. These describe variation across observed blocks conditional on the fitted models. They do not capture training or selection uncertainty, and we do not adjust for multiple comparisons.
+
+\begin{table*}[t]
+\centering
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Graph & Base & Pooled & Paths & Paths $-$ Base & Paths $-$ Pooled \\
+\midrule
+Review & $0.559589 \pm 0.000137$ & $0.562129 \pm 0.000275$ & $0.562138 \pm 0.000142$ & $+0.002549$ & $+0.000010$ \\
+Coin   & $0.894775 \pm 0.000165$ & $0.897391 \pm 0.000197$ & $0.897360 \pm 0.000164$ & $+0.002585$ & $-0.000031$ \\
+Flight & $0.922268 \pm 0.000041$ & $0.922480 \pm 0.000064$ & $0.922531 \pm 0.000079$ & $+0.000262$ & $+0.000050$ \\
+\midrule
+Macro  & $0.792211 \pm 0.000069$ & $0.794000 \pm 0.000063$ & $0.794010 \pm 0.000042$ & $+0.001799$ & $+0.000010$ \\
+\bottomrule
+\end{tabular}
+\caption{Test MRR across five seeds. Each model shares one set of weights across all three graphs. Macro averages the three graph scores within a seed before computing the sample standard deviation. Differences use unrounded scores.}
+\label{tab:main}
+\end{table*}
+
+\section{Results}
+\subsection{Adding Records and Changing Pooling}
+
+Table~\ref{tab:main} reports test MRR on 14,177,273 events. Both augmented models outperform Base on each graph. For Paths, all 15 graph-by-seed differences against Base are positive. The largest graph-level differences occur on Coin and Review. The gain on Flight is an order of magnitude smaller, despite the clear separation from Base across the five runs. The paired 95\% time-block intervals for Paths minus Base are $[0.002381,0.002723]$ on Review, $[0.002428,0.002746]$ on Coin and $[0.000232,0.000292]$ on Flight.
+
+The effect of changing the order of aggregation is substantially smaller. Pooled attains a macro MRR of 0.794000. Paths averages 0.794010 and wins three of five seed-level comparisons. The time-block intervals for Paths minus Pooled include zero on Review and Coin. On Flight the difference is positive for every seed, with a mean of 0.000050 and an interval of $[0.000037,0.000064]$. The narrow interval reflects the precision of an average over many events. The absolute difference remains small.
+
+\paragraph{External references.}
+Table~\ref{tab:public} places these local evaluations alongside published values. The comparisons have no shared per-event prediction files, so we cannot estimate paired uncertainty against them. The methods also differ in the training data available to each scorer. We use supervision from three streams, while a graph-specific model may use only one. Comparisons depend on consistent destination indexing, negative lists and access to events within a timestamp. Published results under disputed protocols include higher scores on Review and Coin \citep{keskivalkama2026clockrace}. We have not independently resolved those discrepancies or submitted our models for official ranking.
+
+\begin{table}[t]
+\centering
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Method & Review & Coin & Flight \\
+\midrule
+GraphMixer & 0.521 & --- & --- \\
+TPNet & --- & 0.832 & 0.884 \\
+ClockRace & 0.5398 & 0.8691 & 0.9085 \\
+\midrule
+Base & 0.55959 & 0.89477 & 0.92227 \\
+Pooled & 0.56213 & 0.89739 & 0.92248 \\
+Paths & 0.56214 & 0.89736 & 0.92253 \\
+\bottomrule
+\end{tabular}
+\caption{Selected TGB v2 test MRRs. The first two rows show the graph-specific public leaders tabulated by \citet{keskivalkama2026clockrace}. Dashes omit other entries. The last three rows are our joint models.}
+\label{tab:public}
+\end{table}
+
+\subsection{Which Queries Account for the Gains?}
+
+Let $p_g$ be the first-contact event fraction in graph $g$. For a comparison of two methods on the same queries, write $\Delta^F_g$ and $\Delta^R_g$ for their mean reciprocal-rank differences on first contacts and repeats, respectively. Splitting the weighted sum gives
+\begin{equation}
+ \Delta_g=p_g\Delta^F_g+(1-p_g)\Delta^R_g .
+ \label{eq:decomp}
+\end{equation}
+We call $p_g\Delta^F_g$ the first-contact contribution. Dividing it by a positive overall difference reports the share of net gain. This ratio can be unstable when the two terms have opposite signs. We therefore give the signed terms for the small Pooled--Paths contrast.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/subgroups.pdf}
+\caption{First-contact test MRR differences in units of $10^{-3}$. Whiskers are paired 95\% time-block intervals. The panels use different scales. Squares subdivide Flight first contacts according to reverse history. These two rows partition the Flight row.}
+\label{fig:subgroup}
+\end{figure*}
+
+\begin{table}[t]
+\centering
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}llrrr@{}}
+\toprule
+Graph & Group & Base & Pooled & Paths \\
+\midrule
+Review & First  & .55946 & .56200 & .56200 \\
+       & Repeat & .63872 & .64140 & .64303 \\
+Coin   & First  & .70319 & .71830 & .71840 \\
+       & Repeat & .92124 & .92213 & .92208 \\
+Flight & First  & .59127 & .59683 & .59906 \\
+       & Repeat & .93048 & .93056 & .93056 \\
+\bottomrule
+\end{tabular}
+\caption{Test MRR conditional on forward history. Only 1,215 Review events are repeats. The supplement reports more precise differences, seed counts and intervals.}
+\label{tab:split}
+\end{table}
+
+\paragraph{First contacts versus repeats.}
+Table~\ref{tab:split} and Figure~\ref{fig:subgroup} explain the contrast between large conditional gains and small aggregate changes. On Coin, Paths gains 0.015209 over Base on the 415,316 first contacts, compared with 0.000841 on repeats. The first term of Equation~\ref{eq:decomp} is 0.001846, or 71.4\% of the total 0.002585 gain. On Flight, the improvement is 0.007790 for first contacts and 0.000076 for repeats. The first term contributes 0.000189 of the 0.000262 gain, or 71.9\%. Review presents a different case. Nearly all events are first contacts, so their share of the total gain is large even though the average gain on the few repeated pairs is numerically higher.
+
+Averaging the two terms of Equation~\ref{eq:decomp} equally over graphs yields 0.001526 from first contacts and 0.000273 from repeats. Thus first contacts explain 84.8\% of the macro gain of Paths over Base. This arithmetic attribution describes where changes in rank occurred. It does not identify which individual feature caused a change.
+
+\paragraph{Aggregation order on new routes.}
+Of 242,745 first-contact flights, 179,690 have never occurred in either direction. On these events, Base reaches 0.509765, Pooled reaches 0.517250, and Paths reaches 0.519700. When only the reverse direction has occurred, the corresponding values are 0.823521, 0.823628 and 0.825199. Strong reverse history therefore coincides with a much easier ranking problem. Paths still improves over Pooled in both groups on average.
+
+Across all first-contact flights, the Paths--Pooled difference is 0.002221, with a paired block interval of $[0.002002,0.002438]$. Four of five paired seeds improve. The fifth decreases by 0.001105. On repeated flights, which account for 97.6\% of events, the difference is $-0.000004$. These conditional effects explain the small aggregate change on Flight. In contrast, the mean first-contact difference on Coin is only 0.000100 and favors Paths in one seed out of five. The evidence for encoding individual records is strongest on first-contact flights.
+
+Across graphs, the first-contact contribution of Paths over Pooled is $+0.0000242$. The repeat contribution is $-0.0000145$. Their partial cancellation leaves the small macro difference in Table~\ref{tab:main}. Pooling early remains a competitive choice when the objective weights all events and scoring cost matters.
+
+\subsection{How Much Structure Does Base Already Use?}
+
+Before developing the two record encoders, we examined the contribution of the aggregate history in Base. We retrained the same network after setting its 14 co-visit and two-hop coordinates to zero after standardization. We retained the same five seeds and evaluated only on validation. This earlier, exploratory experiment followed inspection of the Base test results. It motivated the focus on first contacts and plays no role in selecting between Paths and Pooled.
+
+\begin{table}[t]
+\centering
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Validation group & Masked & Base & Gain \\
+\midrule
+Review & .49392 & .50643 & $+.01251$ \\
+Coin & .85903 & .86617 & $+.00714$ \\
+Flight & .91995 & .92394 & $+.00399$ \\
+\midrule
+Flight, first & .43387 & .60647 & $+.17259$ \\
+Flight, repeat & .93150 & .93149 & $-.00001$ \\
+\bottomrule
+\end{tabular}
+\caption{Earlier validation ablation. Masked retrains Base with the aggregate co-visit and two-hop fields removed. The final two rows partition the Flight validation events.}
+\label{tab:mask}
+\end{table}
+
+Table~\ref{tab:mask} shows why this control matters. On the 234,389 first-contact flight events in validation, the aggregate features alone account for a 0.17259 difference between the two training conditions. For the 9,864,626 repeated flight events, the corresponding difference is close to zero. Comparing a record encoder only against the masked model would combine the value of any structural information with the much smaller effect of retaining associations between fields.
+
+The difference also helps explain the scale of the additional improvement. On the same first-contact validation subset, Pooled and Paths both have access to the aggregate evidence. Paths reaches 0.61623, an improvement of 0.00976 over Base. The models can use the extra recent targets, explicit direction and transition times jointly. This experiment does not determine which of those fields is responsible.
+
+\subsection{Does the Encoder Use the Associations?}
+
+We ran a separate validation-only intervention on the fitted Paths models. Within each candidate we cyclically shift the relation fields of the valid records by one slot. Source-to-intermediary rank, frequency, age and intermediary degrees remain in place. The shifted fields include both directions of the interaction and transition statistics, their normalization and their time difference. Each column sum is unchanged. Pooled is invariant in exact arithmetic. Paths may change because the assignment of support to intermediaries changes.
+
+Validation MRR falls by 0.000027 on Review, 0.000102 on Coin and 0.000011 on Flight. Even on Flight, where almost every query includes a candidate with multiple records, the aggregate effect is small. A large shift can create combinations that the history could never have produced. The experiment tests sensitivity of a fixed predictor. The retrained comparison in Table~\ref{tab:main} answers the separate question of how well a model can learn from sums alone.
+
+\paragraph{Computational trade-off.}
+The two encoders differ in arithmetic even when their parameter counts agree. Counting dense matrix products, each additional record transformation costs 1,024 multiply--accumulate operations. With four slots, Paths uses 22,960 such operations per candidate versus 19,888 for Pooled, excluding the common per-query gate, elementwise operations and historical lookups. The extra work can be difficult to justify if a system values new and repeated links in proportion to their event counts. A use case concerned specifically with new air routes would weight the conditional comparison more heavily. These counts describe the architecture. Deployment latency also depends on memory traffic and candidate volume.
+
+\section{Limitations and Scope}
+
+\paragraph{Benchmark reuse.}
+Earlier development runs evaluated the same public test queries. In particular, an earlier analysis of first-contact flights motivated the present design. We fixed the comparison and selected weights on validation before running the new test evaluation. Previous exposure to the benchmark still leaves room for adaptation across experiments. A new stream or a later untouched time period would provide a stronger test. The reverse-only breakdown and the decomposition of net gains are descriptive follow-up analyses.
+
+\paragraph{Candidate generation.}
+The official task ranks a destination against sampled negatives. A source's historical neighbor pool affects both the sampling process and several input features. A predictor can benefit from this alignment. Even with candidate-independent scoring, these results do not establish performance under full-catalog retrieval or a different mixture of negatives. Training uses the public destination range, so the experiment assumes access to that range.
+
+\paragraph{Temporal and domain boundaries.}
+Each graph obeys its own chronological split. The three training periods cover different calendar years. The resulting model has seen labels from all three domains, and a training event in one graph can occur later in calendar time than a test event in another. We evaluate within-graph historical ranking under joint training. An online service sharing one global clock would require a different evaluation. Similarly, a first contact can link familiar nodes. Only 402 first-contact Flight events contain a previously unseen endpoint. Generalization to new nodes remains open.
+
+\section{Conclusion}
+
+For three temporal graphs, a compact record of how recent intermediaries relate to each candidate improves ranking over a model with extensive aggregate history. Most of the gain survives pooling the records before nonlinear encoding. Retaining the individual associations makes a measurable difference on first-contact flights, a small fraction of all flight events. Reporting the frequency of first contacts together with their conditional ranking performance reveals when a small overall change warrants closer study.
+
+\bibliography{references}
+\end{document}

@@ -1,0 +1,397 @@
+\documentclass[letterpaper]{article}
+\usepackage[preprint]{aaai2027}
+\usepackage[hyphens]{url}
+\usepackage{graphicx}
+\urlstyle{rm}
+\def\UrlFont{\rm}
+\usepackage{natbib}
+\usepackage{caption}
+\frenchspacing
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\pdfinfo{
+/TemplateVersion (2027.1)
+}
+\setcounter{secnumdepth}{1}
+\title{Technical Supplement\\When Does Pooling Matter for Temporal Link Prediction?}
+\author{Anonymous Authors}
+\affiliations{}
+\begin{document}
+\maketitle
+\appendix
+
+\section{Proof of Proposition 1}
+We give an explicit pair of event streams for which the full inputs to Pooled agree. The construction uses the same record selection, byte quantizer and continuous network as the empirical model. All counts and times below refer to the strict prefix of a query.
+
+\subsection{Two Histories}
+Take five distinct nodes $u,a,b,d,v$ and a unit edge weight in both histories. Set the reference prefix for fixed neighbor features to the first three rows. The stream contains one directed event at each integer time in Table~\ref{tab:example}. At time 7 score the candidate $v$ for source $u$ before any time-7 update. Use identical normalization and model weights for the two inputs, with dropout disabled.
+
+\begin{table}[t]
+\centering
+\begin{tabular}{@{}ccc@{}}
+\toprule
+Time & History $H_1$ & History $H_2$\\
+\midrule
+1 & $u\to a$ & $u\to a$\\
+2 & $u\to b$ & $u\to b$\\
+3 & $u\to d$ & $u\to d$\\
+4 & $a\to v$ & $b\to v$\\
+5 & $a\to v$ & $a\to v$\\
+6 & $b\to v$ & $b\to v$\\
+\bottomrule
+\end{tabular}
+\caption{The fourth event is the only difference. The latest edge to $v$ from each of $a$ and $b$ occurs at the same time in both histories.}
+\label{tab:example}
+\end{table}
+
+\paragraph{Equality of Base inputs.}
+The complete outgoing sequence of $u$ is fixed. The incoming events of $v$ have identical times and weights and come from the same set of two nodes. Neither $u$ nor $v$ has any other incident event. No forward or reverse edge connects $u$ and $v$. Thus their degree counts, distinct neighbor counts, timing, pair statistics, reference-prefix counts and all temporal responses are identical. The recent targets of $u$ in order are $(d,b,a)$, and $v$ has no outgoing targets.
+
+There is no co-visit involving $v$ and any of these three intermediaries. Both sources that visit $v$ have it as their only target. In the two-hop summaries, $d$ contributes zero. The other two intermediaries have three total forward edges, no reverse edges, two supported nodes and a latest support time of 6. The most recent target $d$ remains unsupported, so the count for the most recent target is also zero. Each of $a$ and $b$ has one incoming edge. The degree-weighted sum used by Base is
+\[
+  1/\sqrt{1+1+1} + 2/\sqrt{1+1+2}
+\]
+in both cases, since the two contributions exchange places. Their sum is unchanged. These observations cover all groups of the 128 coordinates listed in Appendix B. The source gate therefore gives the same mixed features.
+
+\paragraph{Equality of record sums.}
+Only $b$ and $a$ have support. Their original ranks are 2 and 3. The two nonempty byte records in $H_1$ are
+\[
+\begin{aligned}
+ b:\ & (255,13,8,22,8,8,8,8,\\
+      &\quad 0,0,0,0,0,0,0,19),\\
+ a:\ & (255,17,8,23,8,13,13,13,\\
+      &\quad 0,0,0,0,0,0,0,19).
+\end{aligned}
+\]
+In $H_2$, the values of fields 5 and 6 (zero-based) exchange between the two records. These are intermediary out-degree and forward support count. Last times, all transition statistics and the two empty records agree. Dividing each column by its own fixed scale preserves equality of the column sums $S$. Every function of $x_{uvt}$ and $S$ now has equal inputs. This proves the assertion for Pooled.
+
+\paragraph{A separating Paths network.}
+Choose one hidden unit of the record encoder with weight one on fields 1 and 6 and zero elsewhere. Both columns have divisor 24. Send that unit with weight one to output coordinate 0 and zero all other encoder weights. The two nonzero preactivations are $(21,30)/24$ under $H_1$ and $(26,25)/24$ under $H_2$. These pairs have equal sums. The first pair has greater spread about the common mean.
+
+Let $\sigma$ be the logistic function and let $g(x)=x\sigma(x)$. Differentiation gives
+\[
+ g''(x)=\sigma(x)(1-\sigma(x))
+          \bigl[2+x(1-2\sigma(x))\bigr].
+\]
+On $[0,1.25]$ the bracket is at least $2-x>0$, hence $g$ is strictly convex. For a fixed mean $m$, the derivative of $g(m-d)+g(m+d)$ with respect to $d$ is positive whenever $d>0$ in the stated interval. Consequently the sum of the two activations is strictly larger for $H_1$. The two padded slots contribute zero. Adding the shared residual 2 to coordinate 0 yields approximately 3.589187 and 3.579355, respectively.
+
+Route this positive coordinate through one unit in each of the two scoring layers and into the output with unit weights. Set other weights and all biases to zero. Since $g'(x)>0$ for positive $x$, the scores differ strictly. This completes the proof. The argument separates two inputs for one parameter setting. It implies neither a universal ordering of learned models nor a lower bound on generalization gain.
+
+\paragraph{Executable check.}
+The separation test reconstructs both histories with the compiled replay kernels, compares the full Base feature buffers byte for byte, checks the quantized records and evaluates both scorers with the weights above. It also inserts additional events at the query timestamp and verifies that the scores' input histories are unchanged.
+
+\section{History Representation and Cost}
+\subsection{Replay and Record Extraction}
+The following steps specify a single pass over each event stream. Queries may cover a strict subset of the observed events. All events enter history, including observations between successive supervised queries.
+
+\begin{enumerate}
+\item Maintain directed counts and last times, distinct recent targets for each source, and a sparse map keyed by unordered node pairs with two directional slots for each relation type.
+\item Before scoring a timestamp $t$, consume unprocessed events with times below $t$ in file order. For each event $u\to v$, increment its direct count and record its time. For each $h$ in the previous eight distinct targets of $u$, skip $h=v$ and otherwise update the directed transition $h\to v$. Move $v$ to the front of $u$'s list, retaining at most 16 distinct targets.
+\item Freeze this state while evaluating all queries at $t$. For each candidate, scan the source list in order. Skip both endpoints and unsupported nodes. Stop at four supported intermediaries or the end of the list. Empty slots have all fields zero. A query does not change state.
+\item When advancing to a later timestamp, process the entire earlier bucket. Multiple identical positive events each contribute to history. Within-bucket order can influence subsequent transition counts and recent lists.
+\end{enumerate}
+
+By induction on the processed prefix, the direct counter for a pair equals its number of events in that prefix. The list update preserves exactly the recency order of distinct destinations. Therefore a transition counter increments exactly once for each event whose preceding list contains the intermediate node among the first eight distinct destinations. The frozen state in step 3 contains no event from the current bucket.
+
+\subsection{Record Fields}
+
+Use $I_h$ and $O_h$ for incoming and outgoing event counts. Ages are measured in seconds, with zero for missing support. For valid records set field 0 to 255. For each other nonnegative measurement $x$, store
+\[
+ q(x)=\min\{255,\lfloor12\log(1+x)+0.5\rfloor\}.
+\]
+Divide the byte by the corresponding unit in Table~\ref{tab:bytes}. Only events strictly earlier than the query contribute to a record. The zero value of an unavailable count has a matching zero age.
+
+\begin{table}[t]
+\centering
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}cll@{}}
+\toprule
+Index & Measurement & Divisor\\
+\midrule
+0 & Validity marker & 255\\
+1 & Recency rank, starting at 1 & 24\\
+2, 3 & $N_{uh}$ and its age & 24, 160\\
+4, 5 & $I_h$, $O_h$ & 96, 96\\
+6, 7 & $N_{hv}$ and its age & 24, 160\\
+8, 9 & $N_{vh}$ and its age & 24, 160\\
+10, 11 & $M_{hv}$ and its age & 24, 160\\
+12, 13 & $M_{vh}$ and its age & 24, 160\\
+14 & Normalized transition strength & 48\\
+15 & Absolute time gap & 160\\
+\bottomrule
+\end{tabular}
+\caption{Field order and scaling of the 16-byte records. The byte quantizer precedes division by these fixed units.}
+\label{tab:bytes}
+\end{table}
+
+Field 14 is $1000(M_{hv}+M_{vh})/\sqrt{I_h I_v}$ before quantization, or zero if the denominator vanishes. Field 15 is the absolute difference between the last $u\to h$ time and the latest time among the four direct and transition relations between $h$ and $v$.
+
+\subsection{Base Feature Layout}
+
+Input coordinates are zero-based. Counts and ages generally use $\log(1+x)$, with zero for missing ages. We store the features as half-precision floats and convert to single precision before standardization. For Review and Coin, we replace zero weights by one and transform weights with $\log_2$. Flight uses constant unit weights. The same extraction and scoring rules apply to all three graphs after this input conversion.
+
+\paragraph{Coordinates 0--31.}
+We store source and destination out- and in-counts, both directed pair counts and ages, and the self-pair flag. We add endpoint activity ages, first incoming and outgoing ages at the destination, its last incoming gap, distinct neighbor counts and fractions, directed pair occurrence flags, forward and reverse reference-prefix counts and forward prefix presence. The remaining fields include age since the first pair visit, last pair gap, fractions of source outflow and destination inflow due to this pair, and flags for a latest-target match in either direction.
+
+\paragraph{Coordinates 32--47.}
+We include mean and standard deviation of past source outgoing and destination incoming weights, the absolute mean difference, and last weights in both pair directions. The remaining fields describe intervening source activity, which direction was more recent, alignment of activity times, popularity relative to recency and outflow, second-most-recent distinct target matches, and destination streak and switch counts.
+
+\paragraph{Coordinates 48--63.}
+On the first visit by a source to a target, update an unordered co-visit table with the preceding eight distinct targets. For $h\in L_8(u)$ other than the query endpoints, look up the co-visit count with $v$. Summaries include the sum, maximum, most recent target's value, number of supported intermediaries, degree-normalized sum and maximum, latest co-visit age, and an indicator that it is more recent than the source's last outgoing activity.
+
+For the first four positions, summarize direct support in the two directions, number of supported intermediaries and latest support age. Also include
+\[
+ \sum_h \frac{N_{hv}+N_{vh}}{\sqrt{1+I_h+O_h}}
+\]
+over these eligible positions, and the total direct support via the most recent target. Two final flags compare incoming activity times and indicate a source with no outflow. In the Masked experiment the standardized coordinates 48 through 61 are set to zero in both training and validation. The final two flags remain active.
+
+\paragraph{Coordinates 64--111.}
+Exponential responses use 300 and 7,200 seconds, followed by 1, 3, 7, 14, 30 and 365 days, with a day of 86,400 seconds. Each stored mass is decayed to the new event time before incrementing, and to the query time on reading. The day identifier is $\lfloor(t+43200)/86400\rfloor$. For both pair directions we read counts at day lags 1, 2, 3, 6, 7, 14, 21 and 28. A directed pair's stored count per day saturates at 65,535. These fields use the same logarithm as the other count features.
+
+\paragraph{Coordinates 112--127.}
+The context contains the eight source outflow responses, outgoing and incoming counts, distinct outgoing neighbors, current streak length, outgoing and incoming ages, the last gap between distinct outgoing timestamps and the switch fraction. This vector repeats across all candidates. The network reads it once per query for the gate and also passes it to the scorer. The gate has widths $16,32,128$ with a SiLU hidden layer and biases. Its output defines two sets of eight normalized mixtures of the eight fixed responses. The global alternative replaces the gate input by zeros while retaining the true source context for scoring.
+
+\subsection{Storage and Arithmetic}
+
+Let $n$ denote the number of nodes, $m$ the number of events already consumed, and $P$ the number of occupied unordered keys in the additional table. Each event inserts at most one direct pair and eight transition pairs. Hence $P\leq\min(9m,n(n+1)/2)$. The additional state uses $O(16n+P)$ space. We use open addressing with exact key comparison and geometric resizing. The bounded number of probes for records refers to the number of key lookups, with expected amortized constant time per lookup under the hashing assumption. The history table and the optional on-disk training panels are separate costs.
+
+The gate has 4,768 parameters, the extended scoring network 18,625 and the record encoder 1,024. A query uses 4,608 dense multiply--accumulates in the gate. Per candidate, temporal mixing costs 384 and scoring costs 18,480. Encoding adds either 1,024 or 4,096. The implementation computes all four slots in Paths, including padding. Counts omit scalar transformations, reductions and state lookups.
+
+There are 24,248,320 candidate entries in the sampled training panels, 244,270,924 in validation and 242,994,473 in test. The extra records occupy about 30.49 GiB across the three splits. Together with the 128 history fields they occupy about 152.44 GiB. Reproducing the pipeline with the original intermediate feature panels retained requires a further 60.98 GiB plus event files, predictions, archives and temporary storage.
+
+\section{Reproduction Protocol}
+
+\subsection{Events and Candidate Lists}
+
+We use the three v2 archives listed in the main paper. We verify each archive against its fixed SHA-256 digest before processing it. The event reader assigns contiguous indices in first-appearance order, visiting source then destination and sharing the identifier dictionary across roles within a graph. Time quantiles 0.70 and 0.85 delimit the splits. An entire boundary timestamp belongs to the earlier split. Table~\ref{tab:counts} lists the resulting event counts.
+
+\begin{table}[t]
+\centering
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Graph & Training & Validation & Test\\
+\midrule
+Review & 3,413,837 & 730,784 & 728,919\\
+Coin & 15,966,659 & 3,421,416 & 3,421,411\\
+Flight & 47,043,612 & 10,099,015 & 10,026,943\\
+\bottomrule
+\end{tabular}
+\caption{Original event counts before compression. All training events update history. Only 655,360 training queries provide gradients in each epoch of the joint comparison.}
+\label{tab:counts}
+\end{table}
+
+For a training stream of length $A$, take the timestamp at zero-based index $\lfloor0.6A\rfloor$ and include all events through that time in a reference set. NumPy's default generator initialized with 1207 samples supervised rows from the remainder without replacement. Sort these rows before replay. The reference neighbor set $B_u$ contains distinct destinations of $u$ in the reference period.
+
+For a query with $K$ negatives, exclude all destinations attached to $u$ at the query timestamp. Draw up to $K/2$ distinct eligible elements of $B_u$ without replacement. A C++ Mersenne Twister initialized with 914 controls these draws. Complete the list with distinct uniform integer draws between the minimum and maximum public destination indices, rejecting historical neighbors and current positives. The range can contain indices used only as sources and nodes not yet observed. The public ID range is a sampling assumption. It is not supplied to the neural scorer.
+
+Validation and test use the distributed TGB negative sets. The reference pool for feature extraction is now the complete training prefix, while the dynamic state continues to update. We verify uniqueness and bounds for each list, check positive identity and test for intersections with all simultaneous positives of the same source. There are respectively 721,703, 3,350,949 and 4,809,952 distinct validation triples on Review, Coin and Flight.
+
+\subsection{Fitting and Model Selection}
+
+To estimate the common normalization, take every fourth row within each graph's sorted training sample and select the positive, first negative and last negative. Concatenate the resulting observations across graphs. Compute the column means and sample standard deviations. Divide centered values by the standard deviations floored at 0.04 and clip the result to $[-8,8]$. All three methods use identical statistics. Path bytes follow Table~\ref{tab:bytes} instead.
+
+Each run sets the PyTorch seed to one of 0 through 4, shuffles each training sample independently per epoch and alternates Review, Coin and Flight batches in that order. AdamW uses the fused implementation, coefficients $(0.9,0.999)$, numerical constant $10^{-8}$ and weight decay 0.01. The learning rates, dropout, batch sizes and epoch count are given in the main paper. The two matched encoders differ only in the placement of aggregation. Model selection compares the two final checkpoints per seed using the average over all five seeds and all graphs. A tie favors Pooled. Neither the diagnostic rotation nor the earlier Masked ablation enters this decision.
+
+The implementation uses Python 3.10, PyTorch 2.4.0, NumPy 2.2.6, pandas 2.3.3 and scikit-learn 1.7.2. The C++17 replay kernels use OpenMP on an AMD EPYC 7763 host running Ubuntu 20.04 with approximately 503 GiB of usable RAM. We used a single NVIDIA RTX A6000 with 48 GiB of device memory, enabling TF32 matrix products. Training the ten augmented checkpoints took about 290 seconds in total, with a PyTorch peak allocation of 7.44 GiB under a 9 GiB cap. This measurement excludes preprocessing and evaluation. It is hardware and load dependent. Fixed seeds do not guarantee bitwise agreement across devices.
+
+\subsection{Verification and Paired Intervals}
+
+We independently reconstructed the multiplicities and forward and reverse occurrence flags for all 8,825,893 distinct test triples. We sorted the raw test events by timestamp, source and destination and matched the resulting runs to the compressed panel. A separate index of earliest event times for directed pairs verifies history using a strict inequality. This check also handles duplicates in the first timestamp of a pair.
+
+For each of nine graph-by-split panels, an independent replay in Python checked 32 queries spaced across the panel. For the positive and one rotating negative per query it reconstructed every byte, including padding, from the earlier events. All 36,864 checked bytes agreed with the compiled replay. This sampled comparison does not exhaustively check every feature on every candidate.
+
+For each paired comparison let $d_i$ denote the five-seed average of the difference in reciprocal ranks. Define block totals $A_b=\sum_{i\in b}m_i d_i$ and $B_b=\sum_{i\in b}m_i$. For elapsed seconds $s$ since the first query of the split, the block ID is $\lfloor s/21600\rfloor$ on Coin and $\lfloor(s+43200)/86400\rfloor$ on the other graphs. Full test sets have 577, 130 and 149 nonempty blocks, respectively, in table order.
+
+To compare a subgroup, retain its queries and nonempty blocks only. With $L$ such blocks, sample $L$ block indices $J_j$ independently and uniformly with replacement. Each draw estimates
+\[
+ \widehat{\Delta}^{*}=
+ \frac{\sum_{j=1}^{L} A_{J_j}}{\sum_{j=1}^{L} B_{J_j}}.
+\]
+We use NumPy's default generator with seed 717 and take the empirical 0.025 and 0.975 quantiles across 10,000 draws. Sampling entire blocks preserves within-block dependencies. Longer-range correlations, the small number of independent training runs and adaptation over benchmark iterations remain sources of uncertainty.
+
+\section{Extended Comparisons}
+
+Table~\ref{tab:seeds} gives the individual test scores and Table~\ref{tab:subsets} gives paired comparisons. In the implementation, Base corresponds to the adaptive model from the earlier shared-history experiment. Pooled and Paths correspond to the two candidate-record models. The same seed indexes a pair of runs. Base has a different input width, so equal seeds alone do not imply identical parameter initializations across architectures.
+
+\begin{table*}[t]
+\centering
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}llrrrrrr@{}}
+\toprule
+Graph & Model & Seed 0 & Seed 1 & Seed 2 & Seed 3 & Seed 4 & Mean\\
+\midrule
+Review & Base & .55948128 & .55958658 & .55972090 & .55973058 & .55942770 & .55958941\\
+       & Pooled & .56212367 & .56249344 & .56189651 & .56229784 & .56183228 & .56212875\\
+       & Paths & .56218839 & .56221042 & .56211335 & .56227307 & .56190638 & .56213832\\
+\midrule
+Coin & Base & .89497710 & .89458057 & .89467459 & .89491043 & .89473166 & .89477487\\
+     & Pooled & .89713967 & .89729110 & .89755531 & .89734532 & .89762167 & .89739061\\
+     & Paths & .89717524 & .89725815 & .89749323 & .89730826 & .89756519 & .89736001\\
+\midrule
+Flight & Base & .92219788 & .92227514 & .92228460 & .92230192 & .92228149 & .92226821\\
+       & Pooled & .92243496 & .92242737 & .92253234 & .92244129 & .92256570 & .92248033\\
+       & Paths & .92251802 & .92245192 & .92256587 & .92246939 & .92264769 & .92253058\\
+\midrule
+Macro & Base & .79221875 & .79214743 & .79222670 & .79231431 & .79214695 & .79221083\\
+      & Pooled & .79389943 & .79407064 & .79399472 & .79402815 & .79400655 & .79399990\\
+      & Paths & .79396055 & .79397350 & .79405748 & .79401690 & .79403975 & .79400964\\
+\bottomrule
+\end{tabular}
+\caption{Event-weighted test MRR. Macro gives each graph one third of the weight. Means use the unrounded estimates.}
+\label{tab:seeds}
+\end{table*}
+
+\begin{table*}[t]
+\centering
+\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}llrrrrr@{}}
+\toprule
+Graph & History & Events & Paths $-$ Base [95\% interval] & Wins & Paths $-$ Pooled [95\% interval] & Wins\\
+\midrule
+Review & All & 728,919 & $+2.549\ [2.381,2.723]$ & 5 & $+0.010\ [-0.050,0.070]$ & 3\\
+       & First & 727,704 & $+2.546\ [2.378,2.721]$ & 5 & $+0.007\ [-0.053,0.067]$ & 3\\
+       & Repeat & 1,215 & $+4.304\ [-0.125,8.677]$ & 3 & $+1.631\ [-0.569,3.900]$ & 3\\
+\midrule
+Coin & All & 3,421,411 & $+2.585\ [2.428,2.746]$ & 5 & $-0.031\ [-0.064,0.001]$ & 1\\
+     & First & 415,316 & $+15.209\ [14.660,15.764]$ & 5 & $+0.100\ [-0.030,0.226]$ & 1\\
+     & Repeat & 3,006,095 & $+0.841\ [0.712,0.979]$ & 5 & $-0.049\ [-0.082,-0.017]$ & 2\\
+\midrule
+Flight & All & 10,026,943 & $+0.262\ [0.232,0.292]$ & 5 & $+0.050\ [0.037,0.064]$ & 5\\
+       & First & 242,745 & $+7.790\ [7.272,8.300]$ & 5 & $+2.221\ [2.002,2.438]$ & 4\\
+       & Repeat & 9,784,198 & $+0.076\ [0.049,0.103]$ & 3 & $-0.004\ [-0.016,0.009]$ & 3\\
+       & Neither & 179,690 & $+9.934\ [9.308,10.544]$ & 5 & $+2.449\ [2.185,2.712]$ & 4\\
+       & Reverse only & 63,055 & $+1.679\ [0.995,2.371]$ & 3 & $+1.571\ [1.229,1.919]$ & 4\\
+\bottomrule
+\end{tabular}
+\caption{Test MRR differences and paired time-block intervals in units of $10^{-3}$. Wins count positive differences in five seed pairs. Neither and Reverse only partition Flight first contacts. Reverse only indicates a past link from the candidate to the source.}
+\label{tab:subsets}
+\end{table*}
+
+\subsection{Validation Scores and Selection}
+Table~\ref{tab:valid} records the validation results. The macro advantage of Paths over Pooled is 0.00000962. Both the matched design and the global selection rule were fixed before evaluating the two models on the test queries. We did not choose a different variant for each dataset. The same 10 checkpoint files were used before and after selection, as verified by a combined digest.
+
+\begin{table}[t]
+\centering
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Graph & Base & Pooled & Paths\\
+\midrule
+Review & .506426 & .508336 & .508313\\
+Coin & .866168 & .869239 & .869255\\
+Flight & .923942 & .924200 & .924236\\
+\midrule
+Macro & .765512 & .767258 & .767268\\
+Seed SD & .000028 & .000083 & .000073\\
+\bottomrule
+\end{tabular}
+\caption{Mean validation MRR and sample standard deviation of the macro average across five seeds.}
+\label{tab:valid}
+\end{table}
+
+\paragraph{Rotation diagnostic.}
+For $k$ nonempty records, replace fields 6 through 15 of each record $i$ with the same fields of record $(i+1)\bmod k$, using indices starting at zero. For $k\leq1$, leave the records unchanged. This keeps the entire multiset of values of each field fixed. It also preserves the record count and every padded slot.
+
+On Review, 569,722 of 730,784 validation events have at least one candidate with two or more supported intermediaries. The corresponding counts on Coin and Flight are 2,577,563 and 10,096,663. We average changes over all validation events, including the unaffected queries. Table~\ref{tab:rotation} reports the mean difference and the paired interval.
+
+\begin{table}[t]
+\centering
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Graph & Rotated MRR & Drop & 95\% interval\\
+\midrule
+Review & .508285 & 27.4 & [4.9, 50.1]\\
+Coin & .869153 & 101.6 & [83.4, 119.2]\\
+Flight & .924225 & 10.8 & [4.7, 16.9]\\
+\bottomrule
+\end{tabular}
+\caption{Fixed-model validation diagnostic. The MRR column uses natural units. Drop and its interval are in millionths of MRR, original minus rotated.}
+\label{tab:rotation}
+\end{table}
+
+\subsection{Test Metrics and Decomposition}
+Table~\ref{tab:hits} reports hit rates averaged across seeds. We treat a tie by its midrank before applying the cutoff. In particular, a positive tied with one negative for the highest score receives rank 1.5 and does not count as a hit at one.
+
+\begin{table}[t]
+\centering
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}llrrr@{}}
+\toprule
+Graph & Model & Hits@1 & Hits@3 & Hits@10\\
+\midrule
+Review & Base & .42380 & .63576 & .82715\\
+       & Pooled & .42708 & .63802 & .82781\\
+       & Paths & .42707 & .63808 & .82784\\
+Coin & Base & .84342 & .93326 & .98737\\
+     & Pooled & .84674 & .93576 & .98791\\
+     & Paths & .84672 & .93571 & .98786\\
+Flight & Base & .87792 & .95981 & .99698\\
+       & Pooled & .87807 & .96014 & .99730\\
+       & Paths & .87813 & .96018 & .99732\\
+\bottomrule
+\end{tabular}
+\caption{Test hit rates using the same event weights as MRR.}
+\label{tab:hits}
+\end{table}
+
+The first-contact contribution for one graph is the sum of all reciprocal-rank differences on its first contacts divided by the total event count of that graph. A seed average commutes with this sum. The macro contribution is the mean of the three graph contributions, with each graph receiving weight $1/3$. Dividing the macro contribution by the macro net gain gives 84.81\% for Paths versus Base. Weighting all events equally across graphs instead gives 75.45\%. These answer different questions because Flight contributes over ten million events. Table~\ref{tab:decomp} retains signed terms when the groups offset each other.
+
+\begin{table}[t]
+\centering
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+& \multicolumn{2}{c}{vs.\ Base} & \multicolumn{2}{c}{vs.\ Pooled}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Graph & First & Repeat & First & Repeat\\
+\midrule
+Review & 2541.7 & 7.2 & 6.9 & 2.7\\
+Coin & 1846.2 & 738.9 & 12.1 & $-42.7$\\
+Flight & 188.6 & 73.8 & 53.8 & $-3.5$\\
+\midrule
+Macro & 1525.5 & 273.3 & 24.2 & $-14.5$\\
+\bottomrule
+\end{tabular}
+\caption{Signed contributions to the improvement of Paths in millionths of MRR. Within each comparison the two columns sum to the overall difference up to rounding.}
+\label{tab:decomp}
+\end{table}
+
+\section{Earlier Experiments}
+\subsection{Joint and Graph-Specific Training}
+The project developed over several iterations. We include the following results to distinguish evidence that motivated the main comparison from new evaluations of the paired encoders. All values in this section are means over five seeds. Only the experiments in Table~\ref{tab:lineage} use exactly the three TGB v2 test panels of the main paper.
+
+\begin{table}[t]
+\centering
+\setlength{\tabcolsep}{2.8pt}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Scorer & Review & Coin & Flight\\
+\midrule
+Separate, basic & .531097 & .883890 & .911636\\
+Separate, tailored & .561027 & .889357 & .917976\\
+Shared, global & .559618 & .894857 & .922100\\
+Shared, Base & .559589 & .894775 & .922268\\
+\bottomrule
+\end{tabular}
+\caption{Earlier test MRRs. The separate methods fit three checkpoints per seed. The shared methods use one.}
+\label{tab:lineage}
+\end{table}
+
+The graph-specific basic model retains endpoint and pair measurements. The tailored model adds four graph-specific decay scales and a separate feature family for each graph, covering product co-visits, transfer patterns or flight schedules. The shared models use the 128 fields described in Appendix B. Their global and source-dependent mixing alternatives have macro test MRRs 0.792192 and 0.792211. Training jointly also changed the inputs and network dimensions relative to the separate models, which prevents attributing the change solely to parameter sharing.
+
+The validation-only aggregate-feature experiment in the main paper followed this comparison. For the 175,207 validation flights with neither direction previously observed, Masked obtained 0.302972 and Base obtained 0.529057. Both aggregate feature groups were removed together. This leaves their separate effects unidentified.
+
+\subsection{Other Graphs and Protocols}
+
+An earlier evaluation used three other TGB datasets \citep{huang2023tgb}. A history-based scorer on Wiki v2 reached 0.838553 test MRR. Adding signals of intervening editors and popularity at several time scales yielded 0.842472 on 23,621 events. This was the validation-selected model. A further alternative using response times and editor relations obtained 0.842771 on test but had lower validation MRR.
+
+On LastFM and Subreddit, applying fixed Wiki weights yielded 0.315092 and 0.745381, respectively. Fitting separately on each target improved these results to 0.436128 and 0.771910. Adding longer visit sequences and interval features gave 0.456732 and 0.777040 across the two tasks, with 294,833 test queries in total. These experiments used separate training designs. They offer no measurement of how the current joint encoder transfers to unseen domains.
+
+A separate retrieval study used eight DTGB streams \citep{zhang2024dtgb} and three JODIE streams \citep{kumar2019predicting}. Each graph supplied 3,000 sampled test queries with 100 negatives each. Query-specific negative mixtures combined uniform sampling, historical in-degree and recent popularity. A system using ordered history, sampler correction and repeat calibration achieved group-average MRRs of 0.48634 and 0.78405, compared with 0.45817 and 0.71751 for the earlier adaptive comparator. Those candidate lists differ from the fixed TGB lists. We keep these results outside the main tables and the global selection procedure.
+
+\bibliography{references}
+\end{document}

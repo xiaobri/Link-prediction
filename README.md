@@ -2,6 +2,14 @@
 
 动态链路预测实验，研究历史交互顺序、负采样分布和重复访问对排序的影响。
 
+## 论文预印本 · AAAI 2027 模板
+
+**[When Does Pooling Matter for Temporal Link Prediction?（正文与附录合订版，13 页）](paper/aaai2027/full.pdf)**
+
+[主论文 PDF](paper/aaai2027/paper.pdf) · [技术附录 PDF](paper/aaai2027/supplement.pdf) · [复现清单 PDF](paper/aaai2027/checklist.pdf) · [LaTeX 源码与编译说明](paper/aaai2027/)
+
+论文区分了两种收益，一种来自增加候选相关的历史记录，另一种来自逐条编码后再汇总。附录 A 给出六个事件构成的反例与完整证明，附录 B 至 E 收录特征定义、复现步骤、逐种子结果和早期实验。
+
 ## 最新结果 · 第九轮按候选提取历史路径
 
 [完整报告](RESULTS.md) · [测试前选择记录](round9/SELECTION.md) · [实验设计与复现](round9/PLAN.md) · [实现与审计](round9/)
