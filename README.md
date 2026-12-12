@@ -2,13 +2,23 @@
 
 动态链路预测实验，研究历史交互顺序、负采样分布和重复访问对排序的影响。
 
-**[第五轮 · TGB 官方协议](round5/PLAN.md)**　tgbl-wiki-v2 五种子验证 MRR 为 0.85622 ± 0.00032。测试前先发布验证记录。
+## 最新结果 · tgbl-wiki-v2
 
-**[第四轮实验结果](RESULTS.md)** · [实验设计](round4/PLAN.md) · [实现](round4/) · [原投稿方案与指南](aaai-2028-链路预测投稿方案与指南.md)
+在严格逐时间戳的动态链路预测中，测试前选定的模型在全部 23,621 条测试查询上取得 **MRR 0.84247 ± 0.00042**，验证 MRR 为 0.85622 ± 0.00032。五个种子独立训练。模型从历史中估计用户再次编辑某页的可能性，同时考虑其他用户近期对该页的修改和页面热度的变化。
+
+截至 2026-12-13，这个测试均值超过 [TGB 榜首 TRACE](https://tgb.complexdatalab.com/docs/leader_linkprop/) 的 0.833 和 [ClockRace](https://arxiv.org/pdf/2611.35910#page=7) 的 0.8353。比较限于该数据集上已核验的严格历史协议。本地结果尚未提交官方榜单。关于 PRISM 更高的批量评测数字、早期实验与测试集的重叠，以及全部对照，请参阅完整报告。
+
+**[第五轮报告](RESULTS.md)** · [协议与复现命令](round5/PLAN.md) · [模型与评测](round5/) · [原投稿方案与指南](aaai-2028-链路预测投稿方案与指南.md)
+
+第五轮沿用下方的基础环境，另需 scikit-learn 和指定版本的 TGB 官方源码。若只复现本轮，安装 requirements.txt 后按[第五轮命令](round5/PLAN.md#复现验证)执行，无需下载第四轮数据。
+
+## 第四轮 · 多图与未知负采样比例
+
+[第四轮结果](ROUND4.md) · [实验设计](round4/PLAN.md) · [实现](round4/)
 
 在每条查询的负采样比例都未知时，加入有序历史的模型在 DTGB 八图上的平均 MRR 从 0.45817 提升到 0.48634，在 JODIE 三图上从 0.71751 提升到 0.78405。对照为同一批新查询上重新运行的上一轮自适应模型。主要收益来自历史顺序与目标转移特征。外部图中 LastFM 的提升最大。两份 Stack 数据略有下降。
 
-## 复现实验
+### 第四轮复现
 
 本实验在 Linux、Python 3.10、PyTorch 2.4.0+cu121、NVIDIA RTX A6000 上验证。需有兼容的 CUDA 驱动、支持 C++17 和 OpenMP 的 g++、Python 开发头文件、curl、unzip 和 sha256sum。CPU 单元测试无需 GPU。主实验使用单卡，运行时观测的 PyTorch 显存分配峰值约 1.6 GiB。预处理需较多主机内存和磁盘，建议留出 40 GiB 可用磁盘空间。
 
@@ -35,7 +45,7 @@ GPU=7 ./gpu.sh wikipedia --smoke
 GPU=7 ./gpu.sh wikipedia --smoke --verify
 ```
 
-## 代码与输出
+### 第四轮代码与输出
 
 | 文件 | 用途 |
 |---|---|
@@ -47,10 +57,10 @@ GPU=7 ./gpu.sh wikipedia --smoke --verify
 
 完整运行后，`runs/round4` 中的 primary.csv 保存四项主比较，macro.csv 和 summary.csv 分别保存组均值与各图均值及样本标准差。seeds.csv 保存各种子 MRR、Hits@1/3/10，paired.csv 保存配对差值和区间，groups.csv 保存首次与重复访问结果。各图目录下的 scores 保存权重与逐查询排名。请勿把数据集、模型文件或逐事件记录提交到仓库。
 
-## 数据与引用
+### 第四轮数据与引用
 
 - [DTGB](https://github.com/zjs123/DTGB) 的八份图。文本实验仅使用严格早于查询时刻的事件记录。
 - Kumar、Zhang 和 Leskovec，[Predicting Dynamic Embedding Trajectory in Temporal Interaction Networks](https://snap.stanford.edu/jodie/)，KDD 2019。外部图为 Wikipedia、Reddit 和 LastFM，仅使用边和时间。
 - Reddit 使用 [TGL 发布的边表](https://github.com/amazon-science/tgl/blob/main/down.sh)。已将节点编号和毫秒时间戳与原始文件逐行核对。下载脚本按[校验值](round4/sources.sha256)核查源文件。使用数据请遵循各发布方条款。
 
-原投稿方案保留为早期研究设想。本文库没有复现其中提到的所有模型或投稿政策。实验结论和适用范围以[第四轮报告](RESULTS.md)为准。
+原投稿方案保留为早期研究设想。本文库没有复现其中提到的所有模型或投稿政策。各轮实验的结论和适用范围见相应报告。
