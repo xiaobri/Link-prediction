@@ -1,1 +1,54 @@
 # Link-prediction
+
+动态链路预测实验，研究历史交互顺序、负采样分布和重复访问对排序的影响。
+
+**[第四轮实验结果](RESULTS.md)** · [实验设计](round4/PLAN.md) · [实现](round4/) · [原投稿方案与指南](aaai-2028-链路预测投稿方案与指南.md)
+
+在每条查询的负采样比例都未知时，加入有序历史的模型在 DTGB 八图上的平均 MRR 从 0.45817 提升到 0.48634，在 JODIE 三图上从 0.71751 提升到 0.78405。对照为同一批新查询上重新运行的上一轮自适应模型。主要收益来自历史顺序与目标转移特征。外部图中 LastFM 的提升最大。两份 Stack 数据略有下降。
+
+## 复现实验
+
+本实验在 Linux、Python 3.10、PyTorch 2.4.0+cu121、NVIDIA RTX A6000 上验证。需有兼容的 CUDA 驱动、支持 C++17 和 OpenMP 的 g++、Python 开发头文件、curl、unzip 和 sha256sum。CPU 单元测试无需 GPU。主实验使用单卡，运行时观测的 PyTorch 显存分配峰值约 1.6 GiB。预处理需较多主机内存和磁盘，建议留出 40 GiB 可用磁盘空间。
+
+在仓库根目录用独立 Python 环境执行。默认数据与结果放在当前目录，可把 LP_ROOT 设为另一个可写目录的绝对路径。切换协议或数据版本时使用新的目录，避免旧缓存混入。
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+./build.sh
+./run_tests.sh
+./fetch_data.sh
+GPU=7 ./run_all.sh
+```
+
+根据机器调整 GPU 编号。默认使用物理卡 7，程序内部只看到该卡。可用 PYTHON 环境变量选择解释器。运行入口先编译扩展并跑单元测试，随后依次执行候选生成、按时回放、独立审计、冒烟测试、五个训练种子、重载核验和汇总。支持按数据集复用已完成的缓存和训练结果。所有指标在本地生成。
+
+如需先跑一个较小的例子，在数据和扩展准备好后执行以下命令。
+
+```bash
+python -m round4.prepare wikipedia
+python -m round4.audit wikipedia
+GPU=7 ./gpu.sh wikipedia --smoke
+GPU=7 ./gpu.sh wikipedia --smoke --verify
+```
+
+## 代码与输出
+
+| 文件 | 用途 |
+|---|---|
+| [sample.py](round4/sample.py) · [prepare.py](round4/prepare.py) | 时间切分、移除上轮测试三元组、组装候选和按时回放 |
+| [stream.cpp](round4/stream.cpp) · [lexical.cpp](round4/lexical.cpp) | 事件历史、转移计数和历史文本哈希 |
+| [model.py](round4/model.py) · [calibrate.py](round4/calibrate.py) | 排序网络、采样校正和重复边概率校准 |
+| [run.py](round4/run.py) · [report.py](round4/report.py) | 训练、重载验证、配对区间与汇总 |
+| [audit.py](round4/audit.py) · [check_transitions.py](round4/check_transitions.py) | 负例、时间边界、历史频率和跨目标转移的独立检查 |
+
+完整运行后，`runs/round4` 中的 primary.csv 保存四项主比较，macro.csv 和 summary.csv 分别保存组均值与各图均值及样本标准差。seeds.csv 保存各种子 MRR、Hits@1/3/10，paired.csv 保存配对差值和区间，groups.csv 保存首次与重复访问结果。各图目录下的 scores 保存权重与逐查询排名。请勿把数据集、模型文件或逐事件记录提交到仓库。
+
+## 数据与引用
+
+- [DTGB](https://github.com/zjs123/DTGB) 的八份图。文本实验仅使用严格早于查询时刻的事件记录。
+- Kumar、Zhang 和 Leskovec，[Predicting Dynamic Embedding Trajectory in Temporal Interaction Networks](https://snap.stanford.edu/jodie/)，KDD 2019。外部图为 Wikipedia、Reddit 和 LastFM，仅使用边和时间。
+- Reddit 使用 [TGL 发布的边表](https://github.com/amazon-science/tgl/blob/main/down.sh)。已将节点编号和毫秒时间戳与原始文件逐行核对。下载脚本按[校验值](round4/sources.sha256)核查源文件。使用数据请遵循各发布方条款。
+
+原投稿方案保留为早期研究设想。本文库没有复现其中提到的所有模型或投稿政策。实验结论和适用范围以[第四轮报告](RESULTS.md)为准。

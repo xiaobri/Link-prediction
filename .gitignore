@@ -1,0 +1,14 @@
+*.so
+*.pyc
+__pycache__/
+.pytest_cache/
+*.log
+*.pt
+*.npz
+*.npy
+*.zip
+.env
+.venv/
+data/
+logs/
+runs/
