@@ -24,17 +24,28 @@ def statistics(graphs: list[Tensor]) -> tuple[Tensor, Tensor]:
     return mean, std.clamp_min(.04).reciprocal()
 
 
-def fit(smoke: bool) -> None:
+def arms(without_paths: bool) -> tuple[str, ...]:
+    return ("without_paths",) if without_paths else VARIANTS
+
+
+def ranker(variant: str) -> SharedRanker:
+    return SharedRanker("adaptive" if variant == "without_paths" else variant)
+
+
+def fit(smoke: bool, without_paths: bool = False) -> None:
     start = time.monotonic()
     graphs = []
     for name in SIZES:
         raw = np.load(folder(name) / "train_x.npy", mmap_mode="c")
         graphs.append(torch.from_numpy(raw[:2048 if smoke else None]).cuda())
     mean, scale = statistics(graphs)
-    for variant in VARIANTS:
+    if without_paths:
+        # Validation-only retraining control. Mask co-visits and two-hop paths on all graphs.
+        scale[48:62] = 0
+    for variant in arms(without_paths):
         for seed in ([0] if smoke else SEEDS):
             torch.manual_seed(seed)
-            net = SharedRanker(variant).cuda()
+            net = ranker(variant).cuda()
             opt = torch.optim.AdamW(net.parameters(), lr=.003, fused=True)
             for epoch in range(1 if smoke else EPOCHS):
                 if epoch == EPOCHS - 3:
@@ -57,9 +68,11 @@ def fit(smoke: bool) -> None:
 
 
 @torch.inference_mode()
-def evaluate(split: str, smoke: bool) -> None:
+def evaluate(split: str, smoke: bool, without_paths: bool = False) -> None:
+    if without_paths and split != "val":
+        raise ValueError("The path ablation is validation-only")
     models = []
-    for variant in VARIANTS:
+    for variant in arms(without_paths):
         for seed in ([0] if smoke else SEEDS):
             key = "smoke_" if smoke else ""
             path = folder() / f"{key}{variant}_{seed}.pt"
@@ -69,7 +82,7 @@ def evaluate(split: str, smoke: bool) -> None:
                 torch.testing.assert_close(sc, scale, rtol=0, atol=0)
             else:
                 mean, scale = mu, sc
-            net = SharedRanker(variant).cuda()
+            net = ranker(variant).cuda()
             net.load_state_dict(state)
             models.append((variant, seed, net.eval()))
     for name in SIZES:
@@ -100,12 +113,16 @@ def evaluate(split: str, smoke: bool) -> None:
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
-    p.add_argument("action", choices=["smoke", "train", "val", "test"])
+    p.add_argument("action", choices=["smoke", "train", "val", "test", "ablate"])
     a = p.parse_args()
     init_gpu()
     if a.action == "smoke":
         fit(True)
         evaluate("val", True)
+    elif a.action == "ablate":
+        fit(False, without_paths=True)
+        torch.cuda.empty_cache()
+        evaluate("val", False, without_paths=True)
     elif a.action == "train":
         fit(False)
     else:

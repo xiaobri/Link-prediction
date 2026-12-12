@@ -3,7 +3,7 @@ import unittest
 import torch
 
 from round8.model import SharedRanker
-from round8.run import statistics
+from round8.run import arms, evaluate, ranker, statistics
 
 
 class SharedRankerTests(unittest.TestCase):
@@ -35,6 +35,13 @@ class SharedRankerTests(unittest.TestCase):
             self.assertTrue(torch.isfinite(model.gate[-1].bias.grad).all())
             self.assertGreater(model.gate[-1].bias.grad.norm().item(), 0)
             self.assertEqual(model.adaptive, bool(model.gate[0].weight.grad.norm() > 0))
+
+    def test_validation_control_cannot_enter_test_or_regular_training(self) -> None:
+        self.assertEqual(arms(False), ("static", "adaptive"))
+        self.assertEqual(arms(True), ("without_paths",))
+        self.assertTrue(ranker("without_paths").adaptive)
+        with self.assertRaisesRegex(ValueError, "validation-only"):
+            evaluate("test", False, without_paths=True)
 
     def test_common_normalizer(self) -> None:
         y = torch.ones(8, 3, 128)
