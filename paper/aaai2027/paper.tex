@@ -14,14 +14,14 @@
 /TemplateVersion (2027.1)
 }
 \setcounter{secnumdepth}{0}
-\title{When Does Pooling Matter for Temporal Link Prediction?}
+\title{When Does More Path Evidence Help Temporal Link Prediction?}
 \author{Anonymous Authors}
 \affiliations{}
 \begin{document}
 \maketitle
 
 \begin{abstract}
-A source that has never contacted a candidate may have interacted with several nodes that connect to it. How much does a link predictor gain by retaining which intermediate node supplied each piece of evidence? We compare two ways of encoding the same four historical records per candidate. One applies a nonlinear map to their sum. The other maps each record before summing. A six-event construction proves that the second ordering can distinguish histories that the first merges, even with an extensive shared history representation. In experiments on three Temporal Graph Benchmark tasks, both orderings improve over a strong aggregate-history model. Encoding first raises equal-graph mean reciprocal rank from 0.792211 to 0.794010 across five training seeds, yet exceeds pooling first by only 0.000010. The difference concentrates on first contacts in the flight network, where encoding first gains 0.002221 over pooling first. First contacts account for only 2.4\% of flight events but 71.9\% of the overall gain over the history model. We distinguish the value of the additional records from that of preserving their internal associations.
+When ranking a destination for a temporal link, a predictor may find several intermediate nodes that connect a source to that destination. We study how many records to retain, when to combine them and how much weight to give each one. A six-event construction shows how summing before encoding can erase an association between recency and support. On three Temporal Graph Benchmark tasks, retaining four records raises joint macro mean reciprocal rank from 0.792211 to 0.794010, yet encoding before pooling accounts for a difference of only 0.000010. An eight-record model with learned priorities reaches 0.794118. On flight routes without history in either direction the gain over four records is 0.007056. The additional gain over eight uniformly weighted records is sensitive to training seeds. When each graph is excluded from fitting in turn, four records reach 0.649404 and learned priorities reach 0.643774. A simple recency rule exceeds all three transferred neural means on two graphs. The value of extra evidence depends on its availability and on which graphs supplied supervision.
 \end{abstract}
 
 \section{Introduction}
@@ -41,9 +41,9 @@ The issue arises in several domains. A customer may have rated products that oth
 
 We study three tasks from the Temporal Graph Benchmark (TGB) \citep{huang2023tgb}. They exhibit markedly different rates of repeated interaction. On Review, 99.8\% of test events are first contacts in the directed graph. On Coin the rate is 12.1\%, and on Flight it is 2.4\%. A single score averaged over events can therefore make substantial changes on previously unseen pairs look small. Figure~\ref{fig:share} shows that first contacts account for over 70\% of the observed gain on each graph, including Flight.
 
-Our study separates two empirical questions. First, what does a predictor gain when we augment an existing model of activity, periodicity, co-visits and two-hop counts with a small number of candidate-specific records? Second, holding the records, parameter count and training procedure fixed, what changes when the model encodes each record before summing? We use one set of learned weights across the three graphs for each method and training seed. A graph retains its own history. All three graphs supply supervision.
+Our initial comparison asks two questions. First, what does a predictor gain when we augment an existing model of activity, periodicity, co-visits and two-hop counts with a small number of candidate-specific records? Second, holding the records, parameter count and training procedure fixed, what changes when the model encodes each record before summing? In the main comparison, the three graphs supply supervision and share one set of weights per method and seed. We then widen the set of intermediaries, let their records compete for weight and test whether the effects survive when each graph in turn is excluded from fitting.
 
-Our main result is a difference in scale between these comparisons. Adding the records and their encoder improves mean reciprocal rank (MRR) on each graph in all five paired runs. Changing the aggregation order has a much smaller average effect. On Flight, the additional gain from encoding individual records is concentrated on routes with no forward history. On Coin, the simple pooled variant has a slightly higher overall mean. We give a constructive account of what pooling can erase, a controlled test of how often that capacity helps, and a decomposition that relates first-contact performance to the reported event-level metric.
+Our main result is a difference in scale between these comparisons. Adding the records and their encoder improves mean reciprocal rank (MRR) on each graph in all five paired runs. Changing the aggregation order has a much smaller average effect. On Flight, the additional gain from encoding individual records is concentrated on routes with no forward history. On Coin, the simple pooled variant has a slightly higher overall mean. An eight-record model with learned priorities improves the joint average but loses ground on average when the target graph is withheld. We give a constructive account of what pooling can erase, a controlled test of how often that capacity helps, and a decomposition that relates first-contact performance to the reported event-level metric.
 
 \section{Related Work}
 
@@ -55,6 +55,9 @@ Causal anonymous walks use temporal structure to describe the relationship betwe
 
 \paragraph{Learning from sets.}
 Applying a shared transformation and then summing is a standard permutation-invariant construction \citep{zaheer2017deepsets}. Here, the visit rank is an attribute of an intermediary. Reordering complete records preserves that rank, whereas separately summing their fields can erase the association of rank with other quantities. The distinction is important when the predictor also receives many aggregate statistics that might reconstruct the same information.
+
+\paragraph{Transfer across graphs.}
+GTGT predicts future events without a graph-specific vocabulary and tests transfer from three graphs to a fourth \citep{luo2026gtgt}. CL-DGFM trains on synthetic streams and uses labeled examples from the target graph at inference \citep{ma2026cldgfm}. We train on two observed graphs, freeze parameters and normalization, and construct the held-out graph's inputs from its past interactions.
 
 \section{Historical Evidence for a Candidate}
 \subsection{Queries and Time}
@@ -164,7 +167,7 @@ For each positive let $G$ be the number of negative scores strictly higher and $
 \]
 We check the restored results against the official evaluator for every batch. On Flight, treating distinct triples as equally frequent would discard more than half of the event weight.
 
-We report the mean and sample standard deviation across five independently trained models per method. We also compute paired time-block intervals. First we average the reciprocal-rank difference across seeds for each triple. Then we resample blocks with replacement, retaining all observations and multiplicities in each sampled block. We use six-hour blocks for Coin and day blocks for Review and Flight. The 2.5th and 97.5th percentiles of 10,000 resamples form the reported intervals. These describe variation across observed blocks conditional on the fitted models. They do not capture training or selection uncertainty, and we do not adjust for multiple comparisons.
+The joint comparison reports means and sample standard deviations over five independent fits per method. We also compute paired time-block intervals. First we average the reciprocal-rank difference across seeds for each triple. Then we resample blocks with replacement, retaining all observations and multiplicities in each sampled block. We use six-hour blocks for Coin and day blocks for Review and Flight. The 2.5th and 97.5th percentiles of 10,000 resamples form the reported intervals. These describe variation across observed blocks conditional on the fitted models. They do not capture training or selection uncertainty, and we do not adjust for multiple comparisons.
 
 \begin{table*}[t]
 \centering
@@ -261,32 +264,8 @@ Across all first-contact flights, the Paths--Pooled difference is 0.002221, with
 
 Across graphs, the first-contact contribution of Paths over Pooled is $+0.0000242$. The repeat contribution is $-0.0000145$. Their partial cancellation leaves the small macro difference in Table~\ref{tab:main}. Pooling early remains a competitive choice when the objective weights all events and scoring cost matters.
 
-\subsection{How Much Structure Does Base Already Use?}
-
-Before developing the two record encoders, we examined the contribution of the aggregate history in Base. We retrained the same network after setting its 14 co-visit and two-hop coordinates to zero after standardization. We retained the same five seeds and evaluated only on validation. This earlier, exploratory experiment followed inspection of the Base test results. It motivated the focus on first contacts and plays no role in selecting between Paths and Pooled.
-
-\begin{table}[t]
-\centering
-\setlength{\tabcolsep}{3pt}
-\begin{tabular}{@{}lrrr@{}}
-\toprule
-Validation group & Masked & Base & Gain \\
-\midrule
-Review & .49392 & .50643 & $+.01251$ \\
-Coin & .85903 & .86617 & $+.00714$ \\
-Flight & .91995 & .92394 & $+.00399$ \\
-\midrule
-Flight, first & .43387 & .60647 & $+.17259$ \\
-Flight, repeat & .93150 & .93149 & $-.00001$ \\
-\bottomrule
-\end{tabular}
-\caption{Earlier validation ablation. Masked retrains Base with the aggregate co-visit and two-hop fields removed. The final two rows partition the Flight validation events.}
-\label{tab:mask}
-\end{table}
-
-Table~\ref{tab:mask} shows why this control matters. On the 234,389 first-contact flight events in validation, the aggregate features alone account for a 0.17259 difference between the two training conditions. For the 9,864,626 repeated flight events, the corresponding difference is close to zero. Comparing a record encoder only against the masked model would combine the value of any structural information with the much smaller effect of retaining associations between fields.
-
-The difference also helps explain the scale of the additional improvement. On the same first-contact validation subset, Pooled and Paths both have access to the aggregate evidence. Paths reaches 0.61623, an improvement of 0.00976 over Base. The models can use the extra recent targets, explicit direction and transition times jointly. This experiment does not determine which of those fields is responsible.
+\paragraph{Ablating aggregate structure.}
+In a separate validation experiment, removing the 14 co-visit and two-hop fields and retraining Base reduces MRR by 0.17259 on first-contact flights and changes it by only 0.00001 on repeats. This exploratory result motivated the record comparison. Appendix E gives the full ablation.
 
 \subsection{Does the Encoder Use the Associations?}
 
@@ -297,20 +276,84 @@ Validation MRR falls by 0.000027 on Review, 0.000102 on Coin and 0.000011 on Fli
 \paragraph{Computational trade-off.}
 The two encoders differ in arithmetic even when their parameter counts agree. Counting dense matrix products, each additional record transformation costs 1,024 multiply--accumulate operations. With four slots, Paths uses 22,960 such operations per candidate versus 19,888 for Pooled, excluding the common per-query gate, elementwise operations and historical lookups. The extra work can be difficult to justify if a system values new and repeated links in proportion to their event counts. A use case concerned specifically with new air routes would weight the conditional comparison more heavily. These counts describe the architecture. Deployment latency also depends on memory traffic and candidate volume.
 
+\section{Path Priorities and Transfer}
+
+We ask whether four records suffice when many intermediaries support the same candidate. We keep the first eight supported targets from the same recent history and compare two rules. Wide retains the Paths summation. Rank assigns a priority to each valid record. Write $h_i=f(z_i)$, let $s_i$ be its first coordinate, and let $m$ count valid records. Rank computes
+\[
+  r_{\mathrm{Rank}} = \sum_i z_i +
+       m\,\frac{\sum_i \exp(s_i)h_i}{\sum_j \exp(s_j)} .
+\]
+Empty sets return zero. Equal scores reproduce Wide with the same parameters. The factor $m$ preserves the total weight of the messages. The linear term preserves the raw sums. Both models have 24,417 parameters. Appendix F gives a pairwise decomposition of the change and shows exactly when the representations agree.
+
+\paragraph{Joint comparison.}
+We selected Rank by five-seed validation MRR (0.767348, versus 0.767308 for Wide and 0.767268 for Paths). Among validation positives with five or more records, a slot beyond four has the highest priority in 17.5\% of cases on Review, 39.0\% on Coin and 43.3\% on Flight in a systematic sample. A later record can receive high priority even when retraining with unit weights gives similar accuracy.
+
+\begin{table}[t]
+\centering
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Graph & Paths & Wide & Rank\\
+\midrule
+Review & .562138 & .562296 & .562280\\
+Coin   & .897360 & .897248 & .897349\\
+Flight & .922531 & .922711 & .922724\\
+Macro  & .794010 & .794085 & .794118\\
+\bottomrule
+\end{tabular}
+\caption{Joint test MRR over five seeds. Paths uses four slots. Wide and Rank both use eight. Rank learns priorities.}
+\label{tab:wide}
+\end{table}
+
+Table~\ref{tab:wide} separates coverage from weighting. Rank gains 0.000108 over Paths in macro MRR. A sensitivity analysis resampling paired training seeds and time blocks gives a 95\% interval of $[0.000014,0.000196]$. The gain over Wide is 0.000033, with interval $[-0.000011,0.000081]$. On Coin the priorities recover most of the loss from doubling the slots. On Flight the main gain comes from the wider pool. For flights with no history in either direction, MRR rises from 0.519700 to 0.525150 to 0.526756. Rank improves on Paths for all five seeds in this group.
+
+
+\paragraph{Leaving a graph out.}
+For each target, we fit all three methods from scratch on the other two graphs with three seeds. No target data enter the optimizer or the normalization estimates. We evaluate all methods without choosing by target validation performance. The model reads earlier events of the target graph at inference. Recency ranks destinations by the last directed contact, placing all unseen pairs in a tie below seen pairs.
+
+\begin{table}[t]
+\centering
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Held out & Recency & Paths & Wide & Rank\\
+\midrule
+Review & .01967 & .38693 & .36687 & .37741\\
+Coin & .78234 & .76752 & .75083 & .75256\\
+Flight & .83239 & .79376 & .80249 & .80135\\
+Macro & .54480 & .64940 & .64006 & .64377\\
+\bottomrule
+\end{tabular}
+\caption{Transfer test MRR. Each row excludes one graph from fitting. Neural scores average three seeds. Recency has no learned parameters.}
+\label{tab:heldout}
+\end{table}
+
+The joint advantage does not carry over in the mean (Table~\ref{tab:heldout}). Rank gains 0.00759 over Paths on held-out Flight but loses 0.00952 on Review and 0.01496 on Coin. Its macro difference is $-0.00563$, with a seed-and-block interval of $[-0.02158,0.01297]$. The three fits per target leave substantial uncertainty. Recency outperforms all three neural means on Coin and Flight. Its low macro score reflects the scarcity of repeat links on Review.
+
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/transfer.pdf}
+\caption{Rank performance when a graph is excluded from fitting, relative to joint training. The exploratory comparison uses the same three seed indices in both conditions. Whiskers give paired seed-and-block intervals.}
+\label{fig:transfer}
+\end{figure}
+
+\paragraph{Which events lose accuracy?}
+A follow-up comparison of the same three seed indices reveals a reversal (Figure~\ref{fig:transfer}). On Flight, Rank gains 0.16262 on first contacts while losing 0.12843 on repeats when training excludes flights. On Review the first-contact score falls and the repeat score rises, with just 1,215 repeated events. Both groups lose on Coin. The three models show the same directions on Flight. Training on two graphs also reduces the update count, so this comparison cannot isolate the causal effect of target supervision.
 \section{Limitations and Scope}
 
 \paragraph{Benchmark reuse.}
-Earlier development runs evaluated the same public test queries. In particular, an earlier analysis of first-contact flights motivated the present design. We fixed the comparison and selected weights on validation before running the new test evaluation. Previous exposure to the benchmark still leaves room for adaptation across experiments. A new stream or a later untouched time period would provide a stronger test. The reverse-only breakdown and the decomposition of net gains are descriptive follow-up analyses.
+Earlier development runs evaluated the same public test queries. In particular, an earlier analysis of first-contact flights motivated the present design. We fixed the comparison and selected weights on validation before running the new test evaluation. Previous exposure to the benchmark still leaves room for adaptation across experiments. A new stream or a later untouched time period would provide a stronger test. The reverse-only split and gain decomposition are exploratory.
 
 \paragraph{Candidate generation.}
 The official task ranks a destination against sampled negatives. A source's historical neighbor pool affects both the sampling process and several input features. A predictor can benefit from this alignment. Even with candidate-independent scoring, these results do not establish performance under full-catalog retrieval or a different mixture of negatives. Training uses the public destination range, so the experiment assumes access to that range.
 
 \paragraph{Temporal and domain boundaries.}
-Each graph obeys its own chronological split. The three training periods cover different calendar years. The resulting model has seen labels from all three domains, and a training event in one graph can occur later in calendar time than a test event in another. We evaluate within-graph historical ranking under joint training. An online service sharing one global clock would require a different evaluation. Similarly, a first contact can link familiar nodes. Only 402 first-contact Flight events contain a previously unseen endpoint. Generalization to new nodes remains open.
+Each graph obeys its own chronological split. The three training periods cover different calendar years. A training event in one graph can occur later in calendar time than a test event in another. The joint models see labels from all three domains. The transfer models see training labels from two domains. All three benchmarks informed the design. An online service sharing one global clock would require a different evaluation. Similarly, a first contact can link familiar nodes. Only 402 first-contact Flight events contain a previously unseen endpoint. Generalization to new nodes remains open.
 
 \section{Conclusion}
 
-For three temporal graphs, a compact record of how recent intermediaries relate to each candidate improves ranking over a model with extensive aggregate history. Most of the gain survives pooling the records before nonlinear encoding. Retaining the individual associations makes a measurable difference on first-contact flights, a small fraction of all flight events. Reporting the frequency of first contacts together with their conditional ranking performance reveals when a small overall change warrants closer study.
+Across three temporal graphs, candidate-specific history improves ranking over a strong aggregate model. Summing records early retains most of this benefit. With more records, joint training improves ranking for new flights in particular. Learned priorities recover much of the wider pool's loss on Coin, with little evidence for a consistent additional gain across graphs. Holding a graph out changes the comparison. The four-record model has the highest transfer mean, and recent contact alone is a strong reference on repeat-heavy graphs.
 
 \bibliography{references}
 \end{document}

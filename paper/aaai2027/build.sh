@@ -9,7 +9,7 @@ fi
 OUT="_build/preprint"
 mkdir -p "$OUT/figures"
 cp aaai2027.sty aaai2027.bst references.bib paper.tex supplement.tex checklist.tex "$OUT/"
-cp figures/{share,separation,subgroups}.pdf "$OUT/figures/"
+cp figures/{share,separation,subgroups,transfer}.pdf "$OUT/figures/"
 (
     cd "$OUT"
     for DOC in paper supplement checklist; do

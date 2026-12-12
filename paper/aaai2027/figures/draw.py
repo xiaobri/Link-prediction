@@ -157,7 +157,46 @@ def subgroups():
     c.save()
 
 
+def transfer() -> None:
+    """Seed-matched Rank contrasts from round10.shift, including multiplicity."""
+    sheet("transfer", 238, 143)
+    rows = [
+        ("Review", (-.185326, -.199614, -.176961), (.090559, .073985, .110515)),
+        ("Coin", (-.076254, -.086130, -.066530), (-.154145, -.195902, -.120482)),
+        ("Flight", (.162620, .147762, .173432), (-.128427, -.150341, -.101223))]
+
+    def loc(value: float) -> float:
+        return 117 + 333 * value
+
+    label(2, 133, "Held out minus joint MRR", 10, bold=True)
+    for x, title, color, circle in [(6, "First contact", TEAL, True), (112, "Repeat", BLUE, False)]:
+        c.setFillColor(HexColor(color))
+        if circle:
+            c.circle(x, 120, 2.8, stroke=0, fill=1)
+        else:
+            bar(x-2.8, 117.2, 5.6, 5.6, color)
+        label(x+8, 117, title, color=color, bold=True)
+    for tick in [-.2, -.1, 0., .1, .2]:
+        rule(loc(tick), 15, loc(tick), 110, INK if tick == 0 else FAINT)
+        label(loc(tick), 3, f"{tick:g}", align="center")
+    for j, (name, first, repeat) in enumerate(rows):
+        y = 95 - 32*j
+        label(1, y-3, name, 9.5, True)
+        for center, (mean, lo, hi), color in [(y+6, first, TEAL), (y-6, repeat, BLUE)]:
+            rule(loc(lo), center, loc(hi), center, color, 1.4)
+            for bound in (lo, hi):
+                rule(loc(bound), center-3, loc(bound), center+3, color, 1.2)
+            c.setFillColor(HexColor(color))
+            if center > y:
+                c.circle(loc(mean), center, 2.8, stroke=0, fill=1)
+            else:
+                bar(loc(mean)-2.7, center-2.7, 5.4, 5.4, color)
+            label(237, center-3, f"{mean:+.3f}", 9.4, True, color, "right")
+    c.save()
+
+
 if __name__ == "__main__":
     share()
     separation()
     subgroups()
+    transfer()
