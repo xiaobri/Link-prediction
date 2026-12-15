@@ -1,0 +1,77 @@
+\section{Why Does Transfer Fail on Repeated Links?}
+\begin{table}[b]
+\caption{Five-seed transfer MRR at 9,216 updates. Seen moves previously visited
+candidates first while preserving Rank's order within each group.}
+\label{tab:transfer}
+\centering\small
+\setlength{\tabcolsep}{3.1pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrr@{\hspace{9pt}}rrr@{}}
+\toprule
+& \multicolumn{4}{c}{All events} & \multicolumn{3}{c}{Repeats only}\\
+\cmidrule(r){2-5}\cmidrule(l){6-8}
+Target & Recency & Paths & Wide & Rank & Recency & Rank & Seen\\
+\midrule
+Review & .01967 & .37803 & .36972 & .37252 & .82182 & .73594 & .82537\\
+Coin & .78234 & .79612 & .77106 & .76935 & .88014 & .78932 & .88690\\
+Flight & .83239 & .81542 & .81129 & .80151 & .85147 & .80303 & .89350\\
+Macro & .54480 & .66319 & .65069 & .64779 & --- & --- & ---\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+Recency ranks by the last directed contact time and ties unseen pairs at
+the bottom. On all events, Paths beats Recency on Review and Coin but
+trails it on Flight (Table~\ref{tab:transfer}). Rank loses 0.015398 to Paths
+in transfer macro MRR ($[-0.024997,-0.005656]$). Widening accounts
+for $-0.012501$ of this difference. Learned weights change
+macro MRR by $-0.002897$ with an interval spanning zero
+($[-0.009538,0.004043]$).
+
+Transfer is also more sensitive to initialization and batch order.
+Across five seeds the macro standard deviations for Paths, Wide and Rank
+are 0.01225, 0.02163 and 0.02051, respectively. Their joint counterparts
+are 0.00004, 0.00012 and 0.00011. Rank beats Paths in just one transfer
+seed, compared with four under joint training.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/transfer.pdf}
+\caption{Rank under transfer minus joint training. Whiskers show paired
+95\% seed-and-block intervals. Only 1,215 Review events are repeats.}
+\label{fig:transfer}
+\end{figure}
+
+\paragraph{Which candidates displace repeat positives?}
+All three transferred models trail Recency on repeats on every graph.
+As an exploratory diagnostic we freeze Rank and put visited candidates
+first, preserving all
+within-group orders and ties. On repeats this removes only errors
+against unseen candidates. Mean repeat MRR now exceeds Recency on
+all three graphs. On Coin, for instance, moving seen destinations first
+recovers 0.097576 against a deficit of 0.090822. Rank can order familiar
+candidates well while overvaluing unseen ones.
+The cost on first contacts is severe. MRR falls from 0.6248 to 0.2996
+on Coin and from 0.7402 to 0.1041 on Flight.
+
+\paragraph{Distribution shift.}
+On Flight, losses on frequent repeats outweigh gains on first
+contacts (Fig.~\ref{fig:transfer}).
+On Coin the fraction of repeat-positive input coordinates clipped by
+standardization rises from 0.135\% under joint statistics to 7.482\% under
+source-only statistics. The destination's mean incoming weight clips on 93.11\%
+of these positives. Clipping can obscure candidate differences.
+Review has no clipped fields on repeats, yet the same ordering problem
+appears there. Clipping alone cannot explain the failure, and changes in
+supervision and recurrence prevent causal attribution.
+
+\section{Scope and Conclusion}
+For first-contact applications, check path coverage and report conditional
+MRR. Early pooling captures most average gains. In transfer, audit how
+seen and unseen candidates compete before expanding the record budget.
+
+The three original test streams informed development. The new graphs
+replicate the comparison on first contacts, but their 23 and 13 test days
+provide no evidence on repeated links. All tests use sampled negatives and
+each graph follows its own calendar. Only 402 first-contact
+flights involve a new endpoint. Performance on new nodes, full catalogs
+and business outcomes remains open.

@@ -1,0 +1,21 @@
+\begin{abstract}
+A predictor can rank a familiar route by its most recent flight.
+What evidence helps when the route has never been served?
+We conduct an empirical and diagnostic study of temporal link prediction
+on five graphs. We vary which path records a model receives, when it pools
+them and which graphs supply supervision. Three findings guide these choices.
+First, candidate-specific records help most on first contacts with supporting
+history. In independent five-seed tests on two social graphs unused during
+development, adding four records improves mean reciprocal rank (MRR) by 0.026089
+on Flickr and 0.015677 on YouTube. Both graphs show losses when the true
+target has no supporting record. Second, a six-event counterexample shows
+that pooling can erase the association between recency and support, yet
+early pooling retains most of the average gain. For 179,690 flights on routes with no
+history in either direction, eight weighted records improve joint MRR by 0.007056
+over four equally weighted records. Third, even with equal optimizer
+updates, transferred models trail a recency rule on repeated links.
+Placing previously visited destinations first closes the mean gap while
+sharply reducing first-contact accuracy. This localizes a failure in how
+the transferred scorer compares familiar and unseen candidates.
+\keywords{Temporal link prediction \and Path evidence \and Distribution shift}
+\end{abstract}

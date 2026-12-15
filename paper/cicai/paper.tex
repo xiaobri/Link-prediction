@@ -1,0 +1,239 @@
+\documentclass[runningheads,letterpaper]{llncs}
+\usepackage[T1]{fontenc}
+\usepackage{graphicx,booktabs,array,amsmath,amssymb}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{pdfauthor={},pdftitle={When Does Path Evidence Help Temporal Link Prediction?}}
+\newcommand{\silu}{\mathrm{SiLU}}
+\newcommand{\first}{\mathrm{first}}
+\newcommand{\repeatpair}{\mathrm{repeat}}
+\begin{document}
+\title{When Does Path Evidence Help Temporal Link Prediction? An Empirical and Diagnostic Study}
+\author{Anonymous CICAI submission}
+\ifdefined\CICAISubNumber
+  \titlerunning{CICAI submission ID \CICAISubNumber}
+  \authorrunning{CICAI submission ID \CICAISubNumber}
+  \institute{Paper ID \CICAISubNumber}
+\else
+  \titlerunning{When Does Path Evidence Help Temporal Link Prediction?}
+  \authorrunning{Anonymous CICAI submission}
+  \institute{}
+\fi
+\maketitle
+\input{abstract}
+
+\section{Introduction}
+A route planner interested in new connections faces a different ranking problem
+from a scheduler forecasting tomorrow's departures. Past flights on an established
+route can be highly predictive. Every unserved route has the same count of zero.
+An intermediate airport may still connect the origin to one prospective destination
+more strongly than to another. How much of that history should a predictor retain?
+
+The distinction matters when evaluating a system. Repeated routes account for
+97.58\% of test flights in the Temporal Graph Benchmark (TGB)~\cite{huang2023tgb}.
+A model that improves first contacts by 0.01 in mean reciprocal rank (MRR)
+and leaves repeats unchanged gains just 0.00024 overall. A recommendation service
+prioritizing products new to a customer faces a similar choice of objective.
+The endpoints may already be familiar. Predicting a first interaction and predicting
+for an entirely new node require different evidence.
+
+Our empirical and diagnostic study yields three findings for designing and
+evaluating a ranker.
+\begin{enumerate}
+\item \textbf{When path evidence helps.} Measure the gain separately on first
+contacts and repeats, then weight each by its frequency. On Coin and Flight,
+first contacts explain over 70\% of the joint gain from adding records even
+though they account for at most 12.14\% of events. We test the same comparison
+on two previously unused social graphs.
+\item \textbf{When to pool early.} Distinguish access to records from the order of
+encoding and summation. Summation can erase which intermediary supplied
+the strongest evidence. On the three TGB tasks,
+one encoder call after summation retains most of the average gain of four calls.
+For unserved routes, using eight weighted records instead of four adds 0.007056 in joint MRR.
+\item \textbf{Why transfer can fail.} Even at 9,216 updates per fit, transfer
+can promote unseen destinations above true repeats. Prioritizing visited
+candidates closes the mean repeat gap to Recency but harms first contacts.
+We also measure the shift in standardized features.
+\end{enumerate}
+
+\section{Related Work}
+\paragraph{Historical summaries.}
+GraphMixer encodes recent interactions~\cite{cong2023graphmixer}, while
+DyGFormer represents co-occurrence across endpoint histories~\cite{yu2023dygformer}.
+CRAFT~\cite{yi2025craft}, smoothed counts~\cite{qarkaxhija2026smoothed}
+and ClockRace~\cite{keskivalkama2026clockrace} illustrate the strength of
+compact history statistics. Our reference already includes recency, co-visits,
+periodicity and two-hop evidence. This makes it possible to measure what
+individual records add beyond aggregates.
+
+\paragraph{Paths and sets.}
+Anonymous walks~\cite{wang2021caw}, common neighbors~\cite{zhang2025tncn},
+walk projections~\cite{lu2024tpnet} and neighbor-specific structural
+features~\cite{ding2026hawkeye} all connect a query to intermediate nodes.
+Our records allow directed interactions in either direction and transitions
+between targets of a common source. They need not form a time-increasing walk.
+Following the set-function construction of Deep Sets~\cite{zaheer2017deepsets},
+we compare a shared transformation before summation with the same transformation
+after summation, controlling the records and the weights at initialization.
+
+\paragraph{Generalization.}
+TGB-Seq~\cite{yi2025tgbseq} emphasizes streams with few repeated links.
+We use two of its social graphs to test a fixed design with fresh local fits.
+GTGT~\cite{luo2026gtgt} studies transfer across observed graphs, and
+CL-DGFM~\cite{ma2026cldgfm} uses synthetic training and labeled target
+context. Our separate transfer experiment fits two real graphs, freezes
+all parameters and reads the third graph's past without target fitting.
+
+\section{A Controlled Comparison of Historical Evidence}
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/pipeline.pdf}
+\caption{A query uses one frozen history. The upper branch is the complete Base
+model. The lower branch adds a 16-dimensional vector. All four alternatives
+retain the raw sum as a residual. Only Rank learns relative weights.}
+\label{fig:flow}
+\end{figure}
+
+An event $(u,v,t,w)$ links source $u$ to destination $v$ at time $t$ with
+weight $w$. For a query $(u,t)$ we score each candidate $v$ independently
+using events with time strictly below $t$ (Fig.~\ref{fig:flow}). We retain
+multiplicity and file order within past timestamps. We insert an entire
+timestamp only after scoring all its queries. Numerical identifiers, candidate
+positions and current event weights never enter the score.
+
+Let $N_{uv}$ count past directed interactions. A positive is a \emph{first contact}
+if $N_{uv}=0$ and a \emph{repeat} otherwise. On Flight, the stricter
+\emph{no-history} condition requires $N_{uv}=N_{vu}=0$.
+These groups describe the observed positive and are used only for evaluation.
+
+\subsection{Base and Candidate Records}
+\begin{table}[t]
+\caption{All 128 Base coordinates, indexed from zero. Ages and counts generally
+use $\log(1+x)$, with zero for missing ages. The prefix is a fixed early portion of
+the training stream. Other histories advance with each timestamp.}
+\label{tab:base}
+\centering\small
+\begin{tabular}{@{}lr@{\hspace{1em}}>{\raggedright\arraybackslash}p{8.95cm}@{}}
+\toprule
+Indices & Size & Information available before the query\\
+\midrule
+0--8 & 9 & Endpoint in/out counts, both pair counts and ages, self-link flag.\\
+9--20 & 12 & Endpoint ages, destination first ages and last arrival gap, distinct neighbor counts and fractions.\\
+21--31 & 11 & Directed presence, prefix counts and flag, first pair age, last gap, flow shares and latest-target matches.\\
+32--47 & 16 & Weight moments, difference of means, last weights, intervening visits, relative timing and popularity, second targets, streak and switches.\\
+48--55 & 8 & Co-visit totals, maximum, most recent target, support size, normalized sum and maximum, age and timing flag.\\
+56--63 & 8 & Two-hop counts by direction, support size and age, weighted sum, most recent support, activity flags.\\
+64--95 & 32 & Eight exponential responses for each of destination inflow, outflow, forward pair and reverse pair.\\
+96--111 & 16 & Forward and reverse pair counts at eight day lags.\\
+112--127 & 16 & Source outflow responses, in/out counts, distinct targets, streak, activity ages, last gap and switch fraction.\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Base uses the fields in Table~\ref{tab:base}. At a source's first visit to a
+destination, it updates unordered co-visits with up to eight preceding distinct
+targets. Direct two-hop summaries use the first four recent targets. For an
+event stream $E$, the exponential response is
+\[
+ D_\tau(E,t)=\log\!\left(1+\sum_{e\in E:\,t_e<t}
+                  \exp\big((t_e-t)/\tau\big)\right).
+\]
+Time constants span 5 minutes, 2 hours and 1, 3, 7, 14, 30, 365 days.
+Day bins use lags 1, 2, 3, 6, 7, 14, 21, 28 with day index
+$\lfloor(t+43200)/86400\rfloor$. A $16$--$32$--$128$ network maps the
+source context to two $8\times8$ logit matrices, one per family of temporal
+features. Adding $3I$ and applying a column-wise softmax gives mixtures
+$A$. The mixed responses $A^\top d$ replace the corresponding standardized
+vectors $d$, yielding $x\in\mathbb R^{128}$.
+
+Let $L_k(u)$ list the last $k$ distinct targets of $u$, most recent first. Before
+inserting $z\to v$, increment $M_{hv}$ for every $h\in L_8(z)$ other than $v$.
+This counts visits to $v$ preceded by visits to $h$ from the same source.
+For a candidate $v$, scan $L_{16}(u)$, skip the endpoints, and retain the first
+$K$ intermediaries satisfying
+\[
+       N_{hv}+N_{vh}+M_{hv}+M_{vh}>0 .
+\]
+Each record contains a validity marker, original rank, count and age of
+$u\to h$, in- and out-degrees of $h$, counts and ages for the four relations
+above, degree-normalized transition strength and the gap between the last
+$u\to h$ and latest supporting event. Each nonnegative measurement $a$ uses
+one byte $q(a)=\min(255,\lfloor12\log(1+a)+0.5\rfloor)$. We set the valid
+marker to 255, divide columns by fixed positive constants, and zero-pad
+missing records. Call the scaled records $z_i$.
+
+\subsection{What Pooling Can Erase}
+For four slots let $S=\sum_i z_i$, $f(z)=W_2\silu(W_1z)$ with widths
+$16$--$32$--$16$ and no biases. We compare
+\begin{equation}
+ r_{\rm Pooled}=S+f(S),\qquad r_{\rm Paths}=S+\sum_i f(z_i).
+ \label{eq:arms}
+\end{equation}
+Both use a scorer on $[x,r]$ with hidden widths 96 and 48, SiLU activations
+and dropout 0.1 after the first activation. Both have 24,417 parameters and
+identical initialization within seed. Base scores $x$ alone with the same
+hidden widths and 21,857 parameters. Thus the Base contrast changes capacity
+as well as input. Equation~\ref{eq:arms} isolates aggregation order.
+
+Both alternatives ignore permutations of complete records. Recency
+rank is itself a field. Summing columns preserves the total support and
+rank sum, but can erase their association even with all 128 Base fields.
+
+\begin{proposition}[Loss of association]\label{prop:loss}
+Two realizable histories can give identical Base inputs and record sums for a
+fixed query. In exact arithmetic every Pooled scorer with fixed preprocessing
+and weights agrees on them. A Paths scorer of the stated widths can separate them.
+\end{proposition}
+\begin{proof}
+Use distinct nodes and unit weights. At times 1 through 6, insert
+\[
+ u\to a,\quad u\to b,\quad u\to d,\quad
+ \underbrace{a\to v\ \text{or}\ b\to v}_{H_1\ \text{or}\ H_2},\quad
+ a\to v,\quad b\to v .
+\]
+Use the first three events as prefix and query $(u,v)$ at time 7. The full
+source sequence and destination arrival times, weights and distinct counts
+agree. Neither pair direction has occurred. There is no co-visit involving $v$.
+The most recent target $d$ supplies no support. The other two supply three
+forward links in total, latest at time 6, and the same weighted sum
+$1/\sqrt{3}+2/\sqrt{4}$. This covers all groups in Table~\ref{tab:base}.
+
+In recency order $(b,a)$ the quantized ranks are $(13,17)$. The forward
+counts are $(8,13)$ in $H_1$ and $(13,8)$ in $H_2$. Only the out-degrees
+and forward counts exchange values. Their last times agree, so every column
+sum agrees. Pooled must assign equal scores with dropout disabled.
+
+A single encoder unit summing rank and forward count, both scaled by
+$1/24$, receives $(21,30)/24$ or $(26,25)/24$. For $g(x)=x\sigma(x)$
+and logistic $\sigma$,
+\[
+ g''(x)=\sigma(x)(1-\sigma(x))\,[2+x(1-2\sigma(x))]>0
+ \quad(0\leq x\leq1.25),
+\]
+since the bracket is at least $2-x$. Equal means and greater spread give a
+strictly larger sum of activations in $H_1$. Send this unit to the validity
+coordinate, add the common residual 2 and route it through one unit per
+scoring layer with unit weights, setting all other weights and biases to zero.
+SiLU is increasing on positive inputs, preserving the difference.\qed
+\end{proof}
+
+\subsection{Separating Coverage from Weighting}
+Wide uses Paths with eight slots. Rank keeps these slots and gives each
+valid message $h_i=f(z_i)$ a logit $s_i=h_{i1}$ from its first coordinate.
+With $m>0$ valid records and $Z=\sum_i e^{s_i}$, Rank adds
+$m\sum_i e^{s_i}h_i/Z$ to $S$. Empty sets return zero. At fixed weights,
+collecting the coefficient $(m e^{s_i}-Z)/Z$ of each $h_i$ gives
+\[
+ r_{\rm Rank}-r_{\rm Wide}
+   =Z^{-1}\sum_{i<j}(e^{s_i}-e^{s_j})(h_i-h_j).
+\]
+Equal logits or a single record leave the vector unchanged. The first
+coordinate of the difference is nonnegative, but the scorer need not preserve
+that ordering. Each model still has 24,417 parameters.
+
+\input{experiments}
+\input{results}
+\input{transfer}
+\clearpage
+\bibliographystyle{splncs04}
+\bibliography{references}
+\end{document}

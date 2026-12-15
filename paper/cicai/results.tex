@@ -1,0 +1,112 @@
+\section{When Do Records Matter?}
+\begin{table}[!ht]
+\caption{TGB v2 test MRR. Published values are from Table 1 of
+\cite{keskivalkama2026clockrace}. Dashes omit other entries. Our five-seed
+means separate independent and joint fits.}
+\label{tab:public}
+\centering\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrr@{}}
+\toprule
+Training & Method & Review & Coin & Flight\\
+\midrule
+Published & GraphMixer & .521 & --- & ---\\
+ & TPNet & --- & .832 & .884\\
+ & ClockRace & .5398 & .8691 & .9085\\
+\midrule
+Single graph & Base & .560241 & .895701 & .922702\\
+ & Pooled & .562598 & .898324 & .923025\\
+ & Paths & .562685 & .898421 & .923065\\
+\midrule
+Joint & Base & .559589 & .894775 & .922268\\
+ & Pooled & .562129 & .897391 & .922480\\
+ & Paths & .562138 & .897360 & .922531\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\paragraph{One graph at a time.}
+Table~\ref{tab:public} removes auxiliary supervision from the comparison with
+external results. Paths beats Base in all 15 paired fits and Pooled in 14.
+Three-graph macro MRR (mean $\pm$ sample standard deviation) is
+$0.792882\pm0.000130$ for Base, $0.794649\pm0.000106$ for Pooled and
+$0.794724\pm0.000092$ for Paths. Independent fits exceed their joint
+counterparts on each graph, at the cost of maintaining three sets of weights.
+External budgets and implementations differ.
+Candidate indexing and same-time access complicate comparisons with
+higher scores~\cite{keskivalkama2026clockrace}. External predictions are unavailable for paired tests.
+
+\subsection{Replication on Two Previously Unused Graphs}
+\begin{table}[t]
+\caption{Single-graph test MRR on TGB-Seq. Parentheses give sample standard
+deviations in units of $10^{-6}$. Intervals resample seeds and days together.}
+\label{tab:new}
+\centering\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrr@{}}
+\toprule
+ & Flickr (23 days) & YouTube (13 days)\\
+\midrule
+Base & .717041 (181) & .674638 (767)\\
+Pooled & .742694 (181) & .690019 (513)\\
+Paths & .743131 (129) & .690315 (527)\\
+\midrule
+Paths $-$ Base & $+.026089$ & $+.015677$\\
+95\% interval & $[.025186,.026900]$ & $[.014606,.016739]$\\
+Paths $-$ Pooled & $+.000436$ & $+.000297$\\
+95\% interval & $[.000279,.000658]$ & $[.000111,.000484]$\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+On 842,544 first contacts (Table~\ref{tab:new}), Pooled retains 98.3\% and 98.1\% of
+the improvement from Base to Paths. Paths beats Pooled in all ten fits.
+The extra gain costs three additional encoder calls per candidate.
+
+An exploratory split shows why first contact alone is insufficient.
+When the true destination has a record, Paths gains 0.033581 over Base
+on Flickr (515,668 events) and 0.030305 on YouTube (151,549). Otherwise
+it loses in every seed, by 0.015005 and 0.011586 on average. Negatives
+can still receive records, and fitted weights differ. This split depends on
+the true destination and cannot guide model choice at inference.
+
+\subsection{First Contacts and the Cost of Early Pooling}
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/composition.pdf}
+\caption{First contacts account for a disproportionate share of the joint
+Paths gain over Base on Coin and Flight. The lower bar in each pair is the
+frequency-weighted contribution divided by the total gain.}
+\label{fig:share}
+\end{figure}
+Let $p$ denote the fraction of first contacts. On the same events, any
+MRR difference decomposes as
+$\Delta=p\Delta_{\first}+(1-p)\Delta_{\repeatpair}$.
+For joint Paths versus Base, first contacts account for 84.8\% of the
+three-graph macro gain (Fig.~\ref{fig:share}). On Coin the conditional
+differences are $+0.015209$ on first contacts and $+0.000841$ on repeats.
+The corresponding single-graph differences are $+0.015002$ and $+0.001023$.
+On Flight the single-graph contrast is $+0.008017$ versus $+0.000173$.
+
+Under joint training, Base, Pooled and Paths reach macro MRRs of
+0.792211, 0.794000 and 0.794010. The last gap is 0.000010, compared
+with 0.000075 for independent fits. We rotated support fields among
+valid records within each candidate at validation time, preserving column
+sums. Frozen Paths loses 0.000027, 0.000102 and 0.000011 on Review,
+Coin and Flight. This probes sensitivity to the associations in
+Proposition~\ref{prop:loss}. Early pooling saves 3,072 dense multiply--accumulates per candidate.
+
+\paragraph{When first contacts take priority.}
+On 179,690 flights with neither direction previously served, single-graph
+Paths gains 0.011695 over Base and 0.001482 over Pooled (interval
+$[0.000169,0.002750]$ for the latter). In the joint setting Paths reaches
+0.519700 on these routes. Wide reaches 0.525150 and Rank 0.526756.
+Rank beats Paths in all five seeds by a mean of $+0.007056$
+($[0.004736,0.009844]$). Widening alone contributes $+0.005450$.
+The subsequent weighting contrast is $+0.001607$
+($[-0.000986,0.003273]$). For a service prioritizing unserved routes, the stronger
+case is for spending the extra 64 bytes per candidate on coverage.
+
+Joint validation selected Paths over Pooled (0.767268 versus 0.767258)
+and later Rank over Wide and Paths (0.767348 versus 0.767308 and 0.767268).
+On the full joint test population, Wide and Rank reach 0.794085 and
+0.794118. The interval for Rank minus Wide spans zero
+($[-0.000011,0.000081]$).

@@ -1,0 +1,75 @@
+\section{Experimental Design}
+\begin{table}[t]
+\caption{All test events and official negative lists. Train denotes sampled
+supervised queries. The final two rows were first used in this study's independent
+replication. All their test positives are first contacts.}
+\label{tab:datasets}
+\centering\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrr@{}}
+\toprule
+Benchmark & Graph & Train & Test events & Negatives & First (\%)\\
+\midrule
+TGB v2 & Review & 131,072 & 728,919 & 100 & 99.83\\
+ & Coin & 262,144 & 3,421,411 & 20 & 12.14\\
+ & Flight & 262,144 & 10,026,943 & 20 & 2.42\\
+\midrule
+TGB-Seq & Flickr & 131,072 & 609,679 & 100 & 100.00\\
+ & YouTube & 131,072 & 232,865 & 100 & 100.00\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\paragraph{Development and replication.}
+Earlier iterations used the public TGB v2 test streams in
+Table~\ref{tab:datasets}. In particular, earlier Flight results motivated our
+first-contact analysis. We found no prior use of Flickr or YouTube in our project
+history, reports or caches.
+We inspected their split sizes and time ranges, then recorded the models,
+sampling budgets, seeds and contrasts before accessing their test negatives.
+We used the supplied splits and all 100 negatives per event in file order,
+including repeated entries. These social graphs test the fixed comparison with
+local training. Neither contributed to tuning or joint fitting.
+
+\paragraph{Training.}
+We sample queries without replacement after the first 60\% of each training
+stream, extending the prefix to a timestamp boundary. All events contribute
+to history. Up to half the training negatives are distinct prefix neighbors,
+the remainder uniform draws without replacement outside that pool. We exclude
+all simultaneous positives of the source. The sampling range covers public
+destination IDs on TGB and training destination IDs on TGB-Seq. The training
+pool defines prefix features at test time. Review and Coin use past log-base-two
+weights after replacing zero by one. Other graphs use unit weights.
+
+For each Base coordinate we estimate the mean and sample standard deviation
+from the positive, first negative and last negative on every fourth training
+row of the fitted graphs. We floor deviations at 0.04 and clip standardized
+values to $[-8,8]$. The objective for positive $v$ and candidate list $C$ is
+$\log\sum_{c\in C}\exp s_c-s_v$. Each graph supplies 256 shuffled batches
+per pass, of size 512 for 100 negatives and 1,024 for 20. We use AdamW with
+learning rate 0.003 for the first three quarters of updates and 0.0006 thereafter.
+We use the final weights for seeds 0--4 without ensembling.
+
+\paragraph{Three fitting conditions.}
+A single-graph model uses 12 passes on its own stream (3,072 updates).
+Joint training alternates batches across the three TGB graphs for 12 passes
+each (9,216 updates). All weights and normalization statistics are shared,
+with independent histories. In leave-one-graph-out transfer, each of two
+source graphs supplies 18 passes (4,608 updates each). Both settings reduce the learning rate after step 6,912 and stop at step 9,216. Transfer increases exposure per source by 50\%. Query counts
+can differ because batch sizes vary. The target contributes no training rows,
+normalization or validation scores. Frozen models read strictly earlier
+target events, including past test timestamps.
+
+\paragraph{Evaluation.}
+With $G$ negatives scoring higher and $E$ tying, the reciprocal rank is
+$1/(1+G+E/2)$. We verify scores with each benchmark's official evaluator. For TGB, 8,825,893 distinct positive triples suffice for scoring.
+We restore event multiplicities before computing means. Graphs receive
+equal weight within each seed for the original three-graph macro average.
+The new graphs are reported separately.
+
+We resample paired seeds and time blocks with replacement 10,000 times.
+Each draw uses the same blocks across seeds and methods within a graph.
+Joint comparisons share seed draws across graphs. Independent fits and
+transfer folds draw seeds separately. Blocks span six hours on Coin and a
+day elsewhere. We report 2.5th and 97.5th percentiles as sensitivity intervals,
+conditional on these graphs and five seeds. They do not account for graph
+sampling, model selection or multiple comparisons.
