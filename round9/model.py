@@ -6,6 +6,15 @@ from round5.run import network
 from round8.model import SharedRanker
 
 
+def aggregate_records(raw: Tensor, units: Tensor, encoder: nn.Module, per_path: bool) -> Tensor:
+    """Keep the same linear residual in both pooling orders and both backbones."""
+    z = raw.float() * units
+    total = z.sum(dim=-2)
+    if per_path:
+        return total + encoder(z).sum(dim=-2)
+    return total + encoder(total)
+
+
 class PathRanker(SharedRanker):
     def __init__(self, variant: str) -> None:
         if variant not in {"pooled", "paths"}:
@@ -21,12 +30,7 @@ class PathRanker(SharedRanker):
         self.scorer = network(144)
 
     def aggregate(self, raw: Tensor) -> Tensor:
-        z = raw.float() * self.units
-        # A linear residual preserves the same summed observations in both arms.
-        total = z.sum(dim=-2)
-        if self.per_path:
-            return total + self.encoder(z).sum(dim=-2)
-        return total + self.encoder(total)
+        return aggregate_records(raw, self.units, self.encoder, self.per_path)
 
     def forward(self, x: Tensor, paths: Tensor) -> Tensor:
         mixed = torch.cat((self.mix(x), self.aggregate(paths)), -1)

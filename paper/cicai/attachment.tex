@@ -1,0 +1,14 @@
+% A standard PDF embedded file, available offline in the attachments pane.
+% Both the file annotation and the name tree refer to the same byte stream.
+\immediate\pdfobj stream attr {/Type /EmbeddedFile} file {anonymous-code.zip}
+\edef\codestream{\the\pdflastobj\space 0 R}
+\immediate\pdfobj{<< /Type /Filespec /F (anonymous-code.zip)
+    /UF (anonymous-code.zip) /Desc (Anonymous experiment sources and tests)
+    /EF << /F \codestream >> >>}
+\edef\codefile{\the\pdflastobj\space 0 R}
+\pdfnames{/EmbeddedFiles << /Names [(anonymous-code.zip) \codefile] >>}
+\newcommand{\codeattachment}{%
+    \hypertarget{code}{\texttt{anonymous-code.zip}}%
+    \hspace{.3em}\pdfannot width 1em height 1em depth .15em
+    {/Subtype /FileAttachment /FS \codefile /Name /Paperclip
+     /Contents (Save anonymous-code.zip)}\hspace{1.1em}}

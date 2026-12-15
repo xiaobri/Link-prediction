@@ -35,31 +35,36 @@ External budgets and implementations differ.
 Candidate indexing and same-time access complicate comparisons with
 higher scores~\cite{keskivalkama2026clockrace}. External predictions are unavailable for paired tests.
 
-\subsection{Replication on Two Previously Unused Graphs}
+\subsection{First Contacts on Two Social Graphs}
 \begin{table}[t]
-\caption{Single-graph test MRR on TGB-Seq. Parentheses give sample standard
-deviations in units of $10^{-6}$. Intervals resample seeds and days together.}
+\caption{TGB-Seq test MRR. Left, three-run means from Table 4 of the
+ICLR proceedings version of~\cite{yi2025tgbseq}, divided by 100. Right,
+five-seed local means and paired differences. Training budgets and
+implementations differ. The supplement gives uncertainty estimates.}
 \label{tab:new}
 \centering\small
-\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrr@{}}
+\setlength{\tabcolsep}{2pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrr@{\hspace{12pt}}lrr@{}}
 \toprule
- & Flickr (23 days) & YouTube (13 days)\\
+Published & Flickr & YouTube & Single graph & Flickr & YouTube\\
 \midrule
-Base & .717041 (181) & .674638 (767)\\
-Pooled & .742694 (181) & .690019 (513)\\
-Paths & .743131 (129) & .690315 (527)\\
-\midrule
-Paths $-$ Base & $+.026089$ & $+.015677$\\
-95\% interval & $[.025186,.026900]$ & $[.014606,.016739]$\\
-Paths $-$ Pooled & $+.000436$ & $+.000297$\\
-95\% interval & $[.000279,.000658]$ & $[.000111,.000484]$\\
+JODIE & .4621 & .4167 & Base & .717041 & .674638\\
+DyRep & .3804 & .3512 & Pooled & .742694 & .690019\\
+TGAT & .2353 & .4356 & Paths & .743131 & .690315\\
+TGN & .4603 & .5516 & Wide & .745122 & .690599\\
+CAWN & .4869 & .4755 & Rank & .745196 & .690728\\
+\cmidrule(l){4-6}
+TCL & .4000 & .5017 & Paths $-$ Base & $+.026089$ & $+.015677$\\
+GraphMixer & .4501 & .5887 & Paths $-$ Pooled & $+.000436$ & $+.000297$\\
+DyGFormer & .4958 & .4608 & Rank $-$ Paths & $+.002066$ & $+.000412$\\
 \bottomrule
 \end{tabular*}
 \end{table}
 
-On 842,544 first contacts (Table~\ref{tab:new}), Pooled retains 98.3\% and 98.1\% of
-the improvement from Base to Paths. Paths beats Pooled in all ten fits.
-The extra gain costs three additional encoder calls per candidate.
+On 842,544 first contacts (Table~\ref{tab:new}), Pooled retains 98.3\% and
+98.1\% of the gain from Base to Paths. Paths beats Pooled in all ten fits.
+On Flickr, widening alone adds 0.001992 of Rank's 0.002066 gain over Paths.
+On YouTube the interval for Rank minus Paths includes zero.
 
 An exploratory split shows why first contact alone is insufficient.
 When the true destination has a record, Paths gains 0.033581 over Base
@@ -88,11 +93,10 @@ On Flight the single-graph contrast is $+0.008017$ versus $+0.000173$.
 
 Under joint training, Base, Pooled and Paths reach macro MRRs of
 0.792211, 0.794000 and 0.794010. The last gap is 0.000010, compared
-with 0.000075 for independent fits. We rotated support fields among
-valid records within each candidate at validation time, preserving column
-sums. Frozen Paths loses 0.000027, 0.000102 and 0.000011 on Review,
-Coin and Flight. This probes sensitivity to the associations in
-Proposition~\ref{prop:loss}. Early pooling saves 3,072 dense multiply--accumulates per candidate.
+with 0.000075 for independent fits. Early pooling saves 3,072 dense multiply--accumulates
+per candidate. On one shared RTX A6000, Pooled and Paths score 361,500 and
+291,804 Flickr queries/s, respectively, at batch size 512. These medians
+include normalization on GPU-resident inputs and exclude replay and I/O.
 
 \paragraph{When first contacts take priority.}
 On 179,690 flights with neither direction previously served, single-graph
@@ -100,13 +104,15 @@ Paths gains 0.011695 over Base and 0.001482 over Pooled (interval
 $[0.000169,0.002750]$ for the latter). In the joint setting Paths reaches
 0.519700 on these routes. Wide reaches 0.525150 and Rank 0.526756.
 Rank beats Paths in all five seeds by a mean of $+0.007056$
-($[0.004736,0.009844]$). Widening alone contributes $+0.005450$.
-The subsequent weighting contrast is $+0.001607$
-($[-0.000986,0.003273]$). For a service prioritizing unserved routes, the stronger
-case is for spending the extra 64 bytes per candidate on coverage.
+($[0.004736,0.009844]$). Widening accounts for 0.005450. The remaining 0.001607 from weighting
+has an interval spanning zero ($[-0.000986,0.003273]$).
 
-Joint validation selected Paths over Pooled (0.767268 versus 0.767258)
-and later Rank over Wide and Paths (0.767348 versus 0.767308 and 0.767268).
-On the full joint test population, Wide and Rank reach 0.794085 and
-0.794118. The interval for Rank minus Wide spans zero
-($[-0.000011,0.000081]$).
+Joint validation selected Paths over Pooled and later Rank over Wide
+and Paths. On all events, joint Wide and Rank reach 0.794085 and 0.794118,
+with an interval of $[-0.000011,0.000081]$ for their difference.
+
+\paragraph{A second backbone.}
+On YouTube, adding four records to the TGB-Seq GraphMixer
+head raises MRR from 0.564900 to 0.610245 with Pooled and 0.608047
+with Paths. Pooled wins all five pairs, reversing the compact model's
+ordering. The training protocol differs from the published baseline.

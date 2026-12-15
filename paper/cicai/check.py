@@ -34,12 +34,28 @@ def check(doc: str) -> None:
 if __name__ == "__main__":
     check("paper")
     check("supplement")
+    code = BUILD / "anonymous-code.zip"
+    attached = BUILD / "extracted.zip"
+    subprocess.run(["pdfdetach", "-savefile", code.name, "-o", str(attached),
+                    str(BUILD / "supplement.pdf")], check=True)
+    if attached.read_bytes() != code.read_bytes():
+        raise ValueError("Supplement must contain the exact reproducibility archive")
+    destinations = subprocess.check_output(
+        ["pdfinfo", "-dests", str(BUILD / "supplement.pdf")], text=True)
+    if '"code"' not in destinations:
+        raise ValueError("Missing named destination for the code link")
+    print("Verified anonymous code attachment and destination.")
+    with ZipFile("review.zip", "w", ZIP_DEFLATED) as bundle:
+        for path in (BUILD / "paper.pdf", BUILD / "supplement.pdf", code):
+            bundle.write(path, path.name)
     sources = [
         "paper.tex", "abstract.tex", "experiments.tex", "results.tex", "transfer.tex",
-        "supplement.tex", "seeds.tex", "references.bib", "llncs.cls", "splncs04.bst",
+        "supplement.tex", "seeds.tex", "controls.tex", "attachment.tex",
+        "references.bib", "llncs.cls", "splncs04.bst",
         "figures/pipeline.pdf", "figures/composition.pdf", "figures/transfer.pdf",
         "figures/draw.py", "build.sh", "check.py",
     ]
     with ZipFile("source.zip", "w", ZIP_DEFLATED) as archive:
+        archive.write(code, code.name)
         for name in sources:
             archive.write(name)

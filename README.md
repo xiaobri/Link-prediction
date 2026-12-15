@@ -4,15 +4,27 @@
 
 ## 当前论文 · CICAI / Springer LNCS
 
-**[When Does Path Evidence Help Temporal Link Prediction? An Empirical and Diagnostic Study](paper/cicai/paper.pdf)**
+**[When Does Path Evidence Help Compact Feature-Based Temporal Link Predictors?](paper/cicai/paper.pdf)**
 
-[正文 10 页与参考文献 1 页](paper/cicai/paper.pdf) · [独立补充材料 4 页](paper/cicai/supplement.pdf) · [LaTeX 与编译](paper/cicai/) · [第十一轮完整报告](ROUND11.md) · [复现](round11/README.md)
+[正文 10 页与参考文献 1 页](paper/cicai/paper.pdf) · [补充材料与匿名代码](paper/cicai/supplement.pdf) · [LaTeX 与编译](paper/cicai/) · [第十二轮报告](ROUND12.md) · [复现](round12/README.md)
 
-1. **什么时候值得增加路径记录。** 对首次接触，真实目标有中间节点支持时收益更大。在新增的 Flickr 和 YouTube 上，Paths 相对 Base 的整体 MRR 分别提高 0.026089 和 0.015677，无支持的子组均下降。Flight 双向无历史的 179,690 个事件上，联合训练从四条等权扩展至八条学习权重提高 **0.007056**，其中扩大覆盖面贡献 0.005450。
-2. **何时早池化足够。** 两张新图上，先汇总再编码保留了 98.3% 和 98.1% 的平均增益。正文用六个事件证明了早池化会丢失哪些信息，并给出同参数量的对照。
-3. **跨图迁移为何会失败。** 对齐训练步数后，三种迁移模型在各图重复边上的均值仍落后于 Recency。优先排列已访问候选可以弥补差距，同时大幅损害首次接触。观察到的标准化漂移可能加重这种偏差，尚未证实因果关系。
+1. 在两张测试事件均为首次接触的图上，四条记录的 Paths 相对 Base 提高 0.026089 和 0.015677 MRR。真实目标无路径支持时，两图都出现回退。Flickr 和 YouTube 的八槽对照与 TGB-Seq 原文八个外部模型见 [Table 4](paper/cicai/paper.pdf#page=8)。
+2. **早池化的效果取决于骨干。** 轻量模型中 Pooled 保留四槽 Paths 增益的 98.3% 和 98.1%，缓存打分的配对吞吐比分别为 1.23 和 1.22。在 YouTube 的 GraphMixer 上，Pooled 五次都超过 Paths，平均高 0.002198。
+3. **迁移差距对标准化敏感。** 纯源图标准化时，五个模型的重复边均值都输给 Recency。冻结 Rank 并用过去的无标签候选特征在线标准化，Coin 反超，Flight 差距缩小，Review 更差。按已见优先重排仍能改善重复边，同时损害首次接触。详见 [Table 5](paper/cicai/paper.pdf#page=9) 与 [Table 6](paper/cicai/paper.pdf#page=10)。
 
-### 第十一轮 · 单图独立训练与等步数迁移
+### 第十二轮 · 补充对照
+
+第十一轮结果公布后新增 50 个轻量模型和 15 个 GraphMixer 模型。两图独立 MRR 与三折迁移宏平均如下，均使用五种子均值。迁移行只使用源图统计量。
+
+| 设置 | Base | Pooled | Paths | Wide | Rank |
+|---|---:|---:|---:|---:|---:|
+| Flickr 单图 | 0.717041 | 0.742694 | 0.743131 | 0.745122 | 0.745196 |
+| YouTube 单图 | 0.674638 | 0.690019 | 0.690315 | 0.690599 | 0.690728 |
+| 三折迁移等权 | 0.613250 | 0.657714 | 0.663190 | 0.650689 | 0.647792 |
+
+[完整矩阵和区间](ROUND12.md) · [在线统计](round12/scaler.py) · [冻结权重诊断](round12/online.py) · [GraphMixer](round12/mixer.py) · [吞吐计时](round12/timing.py)
+
+### 第十一轮 · 原始单图独立训练与等步数迁移
 
 [实验计划](round11/PLAN.md) · [训练](round11/train.py) · [评测](round11/evaluate.py) · [独立审计](round11/verify.py) · [汇总](round11/report.py)
 

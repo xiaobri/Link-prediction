@@ -1,0 +1,115 @@
+\section{Unlabeled Standardization of a Frozen Rank Scorer}
+For a test time $t$, use every candidate feature vector in the validation
+period and all test lists at $t'<t$. Count each position of each distinct
+list once. Validation supplies 721,703, 3,350,949 and 4,809,952 lists.
+For each coordinate we accumulate the count $n$, sum $A$ and sum of squares
+$B$ in double precision. Use
+\[
+ \mu=A/n,\quad
+ \sigma=\max\{0.04,\sqrt{(B-A^2/n)/(n-1)}\},\quad
+ x'=\operatorname{clip}((x-\mu)/\sigma,-8,8).
+\]
+All queries at $t$ share these moments across batches. Only timestamps and
+unlabeled features enter the estimator. Labels and multiplicities enter
+evaluation after scoring. The transfer weights and path divisors stay fixed.
+
+\begin{table}[!ht]
+\caption{Clipping rates for repeat positives, per coordinate (Fields) and per event
+with any clipping (Any). MRR uses online scaling.}
+\centering\small
+\setlength{\tabcolsep}{2pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrrr@{}}
+\toprule
+& \multicolumn{2}{c}{Source (\%)} & \multicolumn{2}{c}{Online (\%)} & \multicolumn{3}{c}{Online Rank MRR}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(l){6-8}
+Target & Fields & Any & Fields & Any & All & First & Repeat\\
+\midrule
+Review & 0 & 0 & 1.629 & 67.00 & .148847 & .148359 & .441144\\
+Coin & 7.482 & 99.93 & 2.975 & 49.20 & .851749 & .586521 & .888392\\
+Flight & .220 & 25.13 & 7.508 & 61.15 & .845031 & .755580 & .847250\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\begin{table}[!ht]
+\caption{Repeat MRR differences with paired 95\% intervals. Seen under
+online scaling retains the online scorer's ordering inside each group.}
+\centering\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrr@{}}
+\toprule
+Graph & Online $-$ source & Online $-$ Recency & Online Seen $-$ online\\
+\midrule
+Review & $-.29479$ & $-.38068$ & $+.33910$\\
+ & $[-.36262,-.21855]$ & $[-.44632,-.30715]$ & $[.27804,.39595]$\\
+Coin & $+.09907$ & $+.00825$ & $+.00933$\\
+ & $[.07559,.12737]$ & $[.00607,.01057]$ & $[.00794,.01123]$\\
+Flight & $+.04422$ & $-.00422$ & $+.05152$\\
+ & $[.02202,.06487]$ & $[-.00916,.00240]$ & $[.04411,.05738]$\\
+\bottomrule
+\end{tabular*}
+\end{table}
+\noindent On Coin, updating only the moments of field 33 leaves 64 of
+3,006,095 repeat positives clipped. Repeat MRR rises by 0.01194.
+Seen still adds 0.08570. In a further sensitivity check we disable only
+this clip, retaining all source moments. The change from original Rank
+is $-.00815$ with interval $[-.01855,.00496]$. Seen adds 0.10537.
+Updating all moments changes the sampling distribution and scale.
+It costs 0.03831 on Coin first contacts. On Flight, online repeat MRR
+rises despite more clipping.
+
+\clearpage
+\section{Backbone and Inference Checks}
+\paragraph{GraphMixer on YouTube.}
+We use TGB-Seq's GraphMixer and MergeLayer at
+\texttt{c1ee801e}. Each endpoint supplies its last 20 strictly earlier
+incident events. We left-pad the ages in seconds with zeros. Node and
+edge attributes are zero. The upstream model uses a frozen 100-dimensional
+time encoder, two 172-channel mixer blocks and dropout 0.1. We verify
+our vectorized encoder against the original. Identical ages share embeddings
+only at evaluation.
+
+We append the four-slot output to the destination embedding before
+merging and train end to end. Plain has 642,501 trainable parameters.
+Pooled and Paths start identically with 646,277. Each pass reuses the
+131,072 training queries with one uniform draw from each row's 100 negatives.
+We use binary cross-entropy, Adam at 0.0001 and four passes of 256 batches
+of 512. All 232,865 test lists retain 100 negatives.
+
+\begin{table}[!ht]
+\caption{GraphMixer MRR with matched query order and negatives per seed.}
+\centering\small
+\setlength{\tabcolsep}{1.8pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrr@{}}
+\toprule
+Branch & Seed 0 & Seed 1 & Seed 2 & Seed 3 & Seed 4 & Mean\\
+\midrule
+Plain & .571185 & .567162 & .556112 & .568709 & .561332 & .564900\\
+Pooled & .618261 & .612396 & .599934 & .610644 & .609988 & .610245\\
+Paths & .614134 & .611577 & .599122 & .606951 & .608449 & .608047\\
+\bottomrule
+\end{tabular*}
+\end{table}
+\noindent Against Plain, Pooled gains 0.045345 and Paths gains 0.043147.
+Paths minus Pooled is $-.002198$ with interval $[-.003503,-.000957]$.
+The sign reverses relative to the compact scorer on the same test lists.
+
+\paragraph{Throughput of the compact models.}
+We time seed 0 on 8,192 evenly spaced test lists per graph (16 batches
+of 512, 101 candidates). After five warm-ups per arm, we alternate order
+for 30 paired passes with CUDA synchronization at both boundaries.
+Wall time covers normalization, record decoding and scoring on a shared
+RTX A6000. We exclude replay, host transfers, sorting and metrics.
+
+\begin{table}[!ht]
+\caption{Queries/s from median pass times. Speedup is the median
+of paired Paths/Pooled time ratios with interquartile range.}
+\centering\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrr@{}}
+\toprule
+Graph & Pooled & Paths & Speedup & Interquartile range\\
+\midrule
+Flickr & 361,500 & 291,804 & $1.232\times$ & $[1.162,1.290]$\\
+YouTube & 404,603 & 324,046 & $1.223\times$ & $[1.195,1.349]$\\
+\bottomrule
+\end{tabular*}
+\end{table}

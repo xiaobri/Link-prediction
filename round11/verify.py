@@ -10,7 +10,7 @@ from round8.prepare import folder as features
 from round8.run import SEEDS
 from round9.first_contact import pair_keys, verify_history
 from round10.verify import reconstruct
-from round11.train import ARMS, NEW, WIDTHS, design, load, metadata
+from round11.train import ARMS, NEW, WIDTHS, design, load, metadata, methods_for
 
 
 def independent(name: str) -> tuple[np.ndarray, np.ndarray]:
@@ -19,11 +19,11 @@ def independent(name: str) -> tuple[np.ndarray, np.ndarray]:
     return sample.mean(0), 1 / sample.std(0, ddof=1).clip(min=.04)
 
 
-def check_models(protocol: str, name: str) -> None:
+def check_models(protocol: str, name: str, extra: bool = False) -> None:
     design(protocol, name)
     reference = independent(name) if protocol == "single" else reconstruct(name)
     errors = np.zeros(2)
-    for method in ARMS[protocol]:
+    for method in methods_for(protocol, name, extra):
         for seed in SEEDS:
             meta = metadata(protocol, name, method, seed, False)
             net, mean, scale = load(meta)
@@ -32,7 +32,7 @@ def check_models(protocol: str, name: str) -> None:
             for k, observed in enumerate((mean.numpy(), scale.numpy())):
                 np.testing.assert_allclose(observed, reference[k], rtol=2e-6, atol=1e-7)
                 errors[k] = max(errors[k], np.abs(observed - reference[k]).max())
-    print(name, protocol, "checked", len(ARMS[protocol])*len(SEEDS), "models, max errors", errors)
+    print(name, protocol, "checked", len(methods_for(protocol, name, extra))*len(SEEDS), "models, max errors", errors)
 
 
 def drift(x: np.ndarray, weights: np.ndarray, stats: list[tuple[np.ndarray, np.ndarray]]
@@ -89,9 +89,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("history", *ARMS))
     parser.add_argument("targets", nargs="+", choices=WIDTHS)
+    parser.add_argument("--extra", action="store_true", help="Check only round 12 additions")
     args = parser.parse_args()
     for target in args.targets:
         if args.action == "history":
             check_history(target)
         else:
-            check_models(args.action, target)
+            check_models(args.action, target, args.extra)

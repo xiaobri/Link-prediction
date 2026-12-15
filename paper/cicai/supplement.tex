@@ -1,11 +1,13 @@
 \documentclass[runningheads,letterpaper]{llncs}
 \usepackage[T1]{fontenc}
-\usepackage{booktabs,amsmath}
+\usepackage{booktabs,amsmath,graphicx}
 \usepackage[hidelinks]{hyperref}
 \hypersetup{pdfauthor={},pdftitle={Path Evidence in Temporal Link Prediction - Supplement}}
+\renewcommand{\thefigure}{S\arabic{figure}}
 \renewcommand{\thetable}{S\arabic{table}}
+\input{attachment}
 \begin{document}
-\title{Supplementary Material on Path Evidence in Temporal Link Prediction}
+\title{Supplement to Path Evidence in Compact Predictors}
 \author{Anonymous CICAI submission}
 \ifdefined\CICAISubNumber
   \titlerunning{CICAI submission ID \CICAISubNumber}
@@ -19,9 +21,10 @@
 \maketitle
 
 \section{Data and Reproduction Details}
+\noindent Save \codeattachment from the PDF attachments panel.
+See \texttt{README.md} for dependencies, tests and reproduction commands.
 \begin{table}[!ht]
-\caption{Event counts before sampling. The last column counts time blocks
-in the test set. Only Coin uses six-hour blocks. Other graphs use days.}
+\caption{Event counts and test blocks (six hours on Coin, days elsewhere).}
 \centering\small
 \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrr@{}}
 \toprule
@@ -36,36 +39,38 @@ YouTube & 2,730,407 & 324,756 & 232,865 & 0 & 13\\
 \end{tabular*}
 \end{table}
 
-\paragraph{Chronology and candidates.}
-TGB v2 uses the 70th and 85th time percentiles, with ties in the earlier split.
-We verified all TGB-Seq test rows against the supplied splits and candidates.
-Flickr has 13,130 lists with duplicate negatives and YouTube has 2,948.
-We retain every entry. No list contains its own positive. We used the evaluators
-from TGB revision \texttt{0e121514} and TGB-Seq revision \texttt{c1ee801e}.
+TGB v2 uses time percentiles 70 and 85, assigning ties to the earlier
+split. We retain duplicate negatives in 13,130 Flickr and 2,948 YouTube
+lists. We use TGB revision \texttt{0e121514} and TGB-Seq \texttt{c1ee801e}.
 
-\paragraph{Replay checks.}
-We verified both directions of pair history for every test positive.
-For each new training and test panel we also checked two candidates per
-query, comparing nine fields on 2,048 queries and all 64 record bytes on 32.
-Training queries (NumPy seed 1207) and negatives (Mersenne Twister seed 914)
-stay fixed across fits.
-
-\paragraph{Record scaling.}
-Follow the order in the main text, with incoming count before outgoing
-count and relations ordered as $N_{hv}$, $N_{vh}$, $M_{hv}$ and $M_{vh}$.
-Transition strength is $1000(M_{hv}+M_{vh})/\sqrt{I_h I_v}$ for incoming counts $I_h,I_v>0$
-and zero otherwise. Ranks start at one. Ages and gaps use seconds. Use divisors 255 for validity, 24 for rank and pair counts, 96 for degrees,
-48 for normalized strength and 160 for ages and gaps.
-
-\paragraph{Execution.}
-We used one RTX A6000 per fit, Python 3.10, PyTorch 2.4, half-precision
-feature storage and single-precision training with TF32. Fused AdamW uses
-$(\beta_1,\beta_2)=(0.9,0.999)$, $\epsilon=10^{-8}$ and weight decay 0.01.
-We checked optimizer counters and independently reconstructed the scalers.
+\begin{table}[!ht]
+\caption{Record divisors. Validity is $255/255$. For $j>0$ use
+$z_j=\min(255,\lfloor12\log(1+a_j)+0.5\rfloor)/d_j$. Missing ages and padding are zero.}
+\centering\small
+\setlength{\tabcolsep}{2pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}rlr@{\hspace{12pt}}rlr@{}}
+\toprule
+$j$ & Field & $d_j$ & $j$ & Field & $d_j$\\
+\midrule
+0 & Validity marker & 255 & 8 & $N_{vh}$ & 24\\
+1 & Rank in $L_{16}(u)$, from 1 & 24 & 9 & Age of $v\to h$ & 160\\
+2 & $N_{uh}$ & 24 & 10 & $M_{hv}$ & 24\\
+3 & Age of $u\to h$ & 160 & 11 & Age of $M_{hv}$ & 160\\
+4 & In-count $I_h$ & 96 & 12 & $M_{vh}$ & 24\\
+5 & Out-count of $h$ & 96 & 13 & Age of $M_{vh}$ & 160\\
+6 & $N_{hv}$ & 24 & 14 & Transition strength & 48\\
+7 & Age of $h\to v$ & 160 & 15 & Absolute time gap & 160\\
+\bottomrule
+\end{tabular*}
+\end{table}
+Ages and gaps use seconds. Strength is $1000(M_{hv}+M_{vh})/\sqrt{I_h I_v}$
+for positive incoming counts and zero otherwise. The gap separates the
+last $u\to h$ from the latest of the four supporting relations.
 
 \clearpage
 \section{Individual Fits}
-We compute all averages and differences before rounding.
+We used PyTorch 2.4, FP16 storage, TF32 and fused AdamW (default
+moments, $\epsilon=10^{-8}$, weight decay 0.01) on an RTX A6000.
 \input{seeds}
 
 \clearpage
@@ -122,21 +127,20 @@ Each sign holds in all five seeds. With no support, the positive's
 record vector vanishes. Negatives may still have records, and model
 weights differ. This exploratory split uses the true destination.
 
-\paragraph{Resource use.}
-The encoder uses 1,024 multiply--accumulates per slot including padding.
-Pooled encodes once, Paths four times and Wide and Rank eight times.
-Records add 64 or 128 bytes to the 256-byte Base cache per candidate.
+\paragraph{Wider coverage.}
+In millionths of MRR, Wide gains 1,992 on Flickr (interval 1,595 to
+2,285) and 284 on YouTube (interval $-76$ to 628). Weighting adds 74
+and 128. The interval for Rank minus Paths includes zero on YouTube
+($-4$ to 750) and excludes it on Flickr (1,642 to 2,373).
 
 \clearpage
 \section{What Changes When a Graph Is Held Out?}
 
-Each fold drops one graph from the Review, Coin, Flight batch order.
-The learning rate drops halfway through pass 14 of 18. We replaced the
-earlier three-seed, 6,144-step runs with 45 fresh fits.
+Each fold omits one graph from the Review, Coin, Flight batch order.
+Learning rate decay starts halfway through pass 14 of 18.
 
 \begin{table}[!ht]
-\caption{Three-graph macro contrasts at 9,216 updates. Wins count positive
-paired differences out of five seeds.}
+\caption{Macro contrasts at 9,216 updates. Wins count positive pairs out of five.}
 \centering\small
 \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrr@{}}
 \toprule
@@ -146,7 +150,10 @@ Joint & Wide $-$ Paths & $+.000075$ & $[-.000022,+.000167]$ & 3\\
  & Rank $-$ Wide & $+.000033$ & $[-.000011,+.000081]$ & 4\\
  & Rank $-$ Paths & $+.000108$ & $[+.000014,+.000196]$ & 4\\
 \midrule
-Transfer & Wide $-$ Paths & $-.012501$ & $[-.022845,-.001967]$ & 1\\
+Transfer & Pooled $-$ Base & $+.044464$ & $[+.037861,+.051370]$ & 5\\
+ & Paths $-$ Base & $+.049939$ & $[+.040925,+.059259]$ & 5\\
+ & Paths $-$ Pooled & $+.005475$ & $[-.000479,+.010996]$ & 4\\
+ & Wide $-$ Paths & $-.012501$ & $[-.022845,-.001967]$ & 1\\
  & Rank $-$ Wide & $-.002897$ & $[-.009538,+.004043]$ & 2\\
  & Rank $-$ Paths & $-.015398$ & $[-.024997,-.005656]$ & 1\\
 \bottomrule
@@ -154,33 +161,29 @@ Transfer & Wide $-$ Paths & $-.012501$ & $[-.022845,-.001967]$ & 1\\
 \end{table}
 
 \begin{table}[!ht]
-\caption{Conditional MRR after transfer. Seen is the frozen Rank scorer with
-a stable partition that puts all previously visited destinations first.}
-\centering\small
-\setlength{\tabcolsep}{2.5pt}
-\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrrr@{}}
+\caption{Source-only transfer MRR. Seen prioritizes visited candidates for Rank.}
+\centering\footnotesize
+\setlength{\tabcolsep}{1.3pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrrrrr@{}}
 \toprule
-Target & Contact & Recency & Paths & Wide & Rank & Seen\\
+Target & Contact & Recency & Base & Pooled & Paths & Wide & Rank & Seen\\
 \midrule
-Review & First & .018332 & .377420 & .369106 & .371909 & .138557\\
- & Repeat & .821824 & .741468 & .737858 & .735935 & .825373\\
-Coin & First & .074433 & .621282 & .627827 & .624829 & .299593\\
- & Repeat & .880143 & .820278 & .790843 & .789321 & .886897\\
-Flight & First & .063550 & .769087 & .739364 & .740160 & .104052\\
- & Repeat & .851469 & .816570 & .813075 & .803028 & .893495\\
+Review & First & .018332 & .347625 & .363909 & .377420 & .369106 & .371909 & .138557\\
+ & Repeat & .821824 & .753471 & .746686 & .741468 & .737858 & .735935 & .825373\\
+Coin & First & .074433 & .544720 & .629096 & .621282 & .627827 & .624829 & .299593\\
+ & Repeat & .880143 & .815234 & .815773 & .820278 & .790843 & .789321 & .886897\\
+Flight & First & .063550 & .790951 & .766416 & .769087 & .739364 & .740160 & .104052\\
+ & Repeat & .851469 & .707021 & .816700 & .816570 & .813075 & .803028 & .893495\\
 \bottomrule
 \end{tabular*}
 \end{table}
 
-\paragraph{A test of ordering.}
-Order candidates by $(\mathbf{1}\{N_{uv}>0\},s_v)$, descending.
-A repeat positive can overtake only unseen competitors. The gains over
-Rank on repeats are 0.089437, 0.097576 and 0.090467 in table order.
-The costs on first contacts are 0.233352, 0.325236 and 0.636108.
-
-\paragraph{A test of input shift.}
-We reconstructed both scalers in double precision.
-The fraction of repeat positives with any field outside $[-8,8]$ rises
-from 9.63\% to 99.93\% on Coin and from 0.002\% to 25.13\% on Flight.
-Review stays at zero. Predictions remain unchanged in this diagnostic.
+\begin{figure}[!ht]
+\centering
+\includegraphics[width=.90\linewidth]{figures/transfer.pdf}
+\caption{Source-standardized transfer Rank minus joint Rank. Whiskers
+show paired seed-and-block intervals. Review has only 1,215 repeats.}
+\end{figure}
+\clearpage
+\input{controls}
 \end{document}

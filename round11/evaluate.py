@@ -11,7 +11,7 @@ from round7.data import folder as queries
 from round7.run import metrics
 from round8.run import SEEDS
 from round10.run import init_device
-from round11.train import ARMS, NEW, OUT, WIDTHS, load, metadata, panel, score
+from round11.train import ARMS, NEW, OUT, WIDTHS, load, metadata, methods_for, panel, score
 
 
 def reciprocal(scores: np.ndarray, name: str, mult: np.ndarray) -> np.ndarray:
@@ -44,11 +44,11 @@ def save(path: Path, rr: np.ndarray) -> None:
 
 
 @torch.inference_mode()
-def evaluate(protocol: str, name: str, smoke: bool) -> None:
+def evaluate(protocol: str, name: str, smoke: bool, extra: bool = False) -> None:
     start = time.monotonic()
     models = []
     seeds = range(1) if smoke else SEEDS
-    for method in ARMS[protocol]:
+    for method in methods_for(protocol, name, extra):
         for seed in seeds:
             net, mu, sc = load(metadata(protocol, name, method, seed, smoke), "cuda")
             if models:
@@ -58,12 +58,13 @@ def evaluate(protocol: str, name: str, smoke: bool) -> None:
                 mean, scale = mu, sc
             models.append((method, seed, net))
     split = "train" if smoke else "test"
-    x, p = panel(name, split, protocol, smoke)
+    x, p = panel(name, split, protocol, smoke, extra)
     mult = np.ones(len(x), np.int32) if smoke else np.load(queries(name) / "test_mult.npy")
     if mult.shape != (len(x),):
         raise ValueError("Test panel length mismatch")
     rr = np.empty((len(models), len(x)), np.float64)
-    diagnostic = np.empty((len(seeds), len(x)), np.float64) if protocol == "transfer" else None
+    partition = protocol == "transfer" and not extra
+    diagnostic = np.empty((len(seeds), len(x)), np.float64) if partition else None
     block = 8192 if WIDTHS[name] == 100 else 32768
     for i in range(0, len(x), block):
         j = min(i+block, len(x))
@@ -98,9 +99,10 @@ if __name__ == "__main__":
     parser.add_argument("protocol", choices=ARMS)
     parser.add_argument("targets", nargs="+", choices=WIDTHS)
     parser.add_argument("--smoke", action="store_true")
+    parser.add_argument("--extra", action="store_true", help="Check only round 12 additions")
     args = parser.parse_args()
     init_device()
     for graph in args.targets:
-        evaluate(args.protocol, graph, args.smoke)
+        evaluate(args.protocol, graph, args.smoke, args.extra)
         torch.cuda.empty_cache()
     print("peak GiB", round(torch.cuda.max_memory_allocated()/2**30, 2))

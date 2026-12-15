@@ -2,19 +2,19 @@
 \usepackage[T1]{fontenc}
 \usepackage{graphicx,booktabs,array,amsmath,amssymb}
 \usepackage[hidelinks]{hyperref}
-\hypersetup{pdfauthor={},pdftitle={When Does Path Evidence Help Temporal Link Prediction?}}
+\hypersetup{pdfauthor={},pdftitle={When Does Path Evidence Help Compact Feature-Based Temporal Link Predictors?}}
 \newcommand{\silu}{\mathrm{SiLU}}
 \newcommand{\first}{\mathrm{first}}
 \newcommand{\repeatpair}{\mathrm{repeat}}
 \begin{document}
-\title{When Does Path Evidence Help Temporal Link Prediction? An Empirical and Diagnostic Study}
+\title{When Does Path Evidence Help Compact Feature-Based Temporal Link Predictors?}
 \author{Anonymous CICAI submission}
 \ifdefined\CICAISubNumber
   \titlerunning{CICAI submission ID \CICAISubNumber}
   \authorrunning{CICAI submission ID \CICAISubNumber}
   \institute{Paper ID \CICAISubNumber}
 \else
-  \titlerunning{When Does Path Evidence Help Temporal Link Prediction?}
+  \titlerunning{Path Evidence for Compact Temporal Link Predictors}
   \authorrunning{Anonymous CICAI submission}
   \institute{}
 \fi
@@ -36,23 +36,18 @@ prioritizing products new to a customer faces a similar choice of objective.
 The endpoints may already be familiar. Predicting a first interaction and predicting
 for an entirely new node require different evidence.
 
-Our empirical and diagnostic study yields three findings for designing and
-evaluating a ranker.
+We study compact predictors built on history statistics. We ask three questions.
 \begin{enumerate}
-\item \textbf{When path evidence helps.} Measure the gain separately on first
-contacts and repeats, then weight each by its frequency. On Coin and Flight,
-first contacts explain over 70\% of the joint gain from adding records even
-though they account for at most 12.14\% of events. We test the same comparison
-on two previously unused social graphs.
-\item \textbf{When to pool early.} Distinguish access to records from the order of
-encoding and summation. Summation can erase which intermediary supplied
-the strongest evidence. On the three TGB tasks,
-one encoder call after summation retains most of the average gain of four calls.
-For unserved routes, using eight weighted records instead of four adds 0.007056 in joint MRR.
-\item \textbf{Why transfer can fail.} Even at 9,216 updates per fit, transfer
-can promote unseen destinations above true repeats. Prioritizing visited
-candidates closes the mean repeat gap to Recency but harms first contacts.
-We also measure the shift in standardized features.
+\item \textbf{Which queries benefit?} First contacts account for over 70\% of the
+joint gain on Coin and Flight, despite representing at most 12.14\% of events.
+We examine how the availability of path records affects this comparison on
+two additional social graphs.
+\item \textbf{When is early pooling sufficient?} A six-event construction
+shows how summation loses information. We measure the cost in MRR and
+throughput and test the aggregation contrast on a second backbone.
+\item \textbf{What changes in transfer?} We separate errors between familiar
+and unseen candidates from errors within each group. We then change
+standardization while keeping the transferred weights fixed.
 \end{enumerate}
 
 \section{Related Work}
@@ -80,8 +75,8 @@ TGB-Seq~\cite{yi2025tgbseq} emphasizes streams with few repeated links.
 We use two of its social graphs to test a fixed design with fresh local fits.
 GTGT~\cite{luo2026gtgt} studies transfer across observed graphs, and
 CL-DGFM~\cite{ma2026cldgfm} uses synthetic training and labeled target
-context. Our separate transfer experiment fits two real graphs, freezes
-all parameters and reads the third graph's past without target fitting.
+context. We fit two graphs and freeze their weights. A separate diagnostic
+updates input moments from the third graph's unlabeled history.
 
 \section{A Controlled Comparison of Historical Evidence}
 \begin{figure}[t]
@@ -159,7 +154,7 @@ above, degree-normalized transition strength and the gap between the last
 $u\to h$ and latest supporting event. Each nonnegative measurement $a$ uses
 one byte $q(a)=\min(255,\lfloor12\log(1+a)+0.5\rfloor)$. We set the valid
 marker to 255, divide columns by fixed positive constants, and zero-pad
-missing records. Call the scaled records $z_i$.
+missing records. The supplement lists all 16 divisors. Call the scaled records $z_i$.
 
 \subsection{What Pooling Can Erase}
 For four slots let $S=\sum_i z_i$, $f(z)=W_2\silu(W_1z)$ with widths
@@ -217,15 +212,16 @@ SiLU is increasing on positive inputs, preserving the difference.\qed
 \end{proof}
 
 \subsection{Separating Coverage from Weighting}
-Wide uses Paths with eight slots. Rank keeps these slots and gives each
-valid message $h_i=f(z_i)$ a logit $s_i=h_{i1}$ from its first coordinate.
-With $m>0$ valid records and $Z=\sum_i e^{s_i}$, Rank adds
-$m\sum_i e^{s_i}h_i/Z$ to $S$. Empty sets return zero. At fixed weights,
-collecting the coefficient $(m e^{s_i}-Z)/Z$ of each $h_i$ gives
-\[
+Wide uses Paths with eight slots. For the $m>0$ valid records let
+$h_i=f(z_i)$, $s_i=h_{i1}$ and $Z=\sum_{i=1}^{m}e^{s_i}$. Rank preserves
+the total weight $m$. Expanding the difference gives
+\begin{align*}
+ r_{\rm Rank}&=S+\frac{m}{Z}\sum_{i=1}^{m}e^{s_i}h_i,\\
  r_{\rm Rank}-r_{\rm Wide}
-   =Z^{-1}\sum_{i<j}(e^{s_i}-e^{s_j})(h_i-h_j).
-\]
+   &=\frac{1}{Z}\sum_{i=1}^{m}(m e^{s_i}-Z)h_i
+     =\frac{1}{Z}\sum_{1\le i<j\le m}(e^{s_i}-e^{s_j})(h_i-h_j).
+\end{align*}
+Both return zero for $m=0$.
 Equal logits or a single record leave the vector unchanged. The first
 coordinate of the difference is nonnegative, but the scorer need not preserve
 that ordering. Each model still has 24,417 parameters.
