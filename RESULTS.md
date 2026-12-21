@@ -1,15 +1,16 @@
 # 实验结果
 
-**[当前报告 · 第十二轮实验矩阵、无标签标准化、GraphMixer 与推理耗时](ROUND12.md)**
+**[当前报告 · 第十三轮路径压缩、跨图迁移与全局扩散](ROUND13.md)**
 
-[论文正文](paper/cicai/paper.pdf) · [逐种子结果与区间](paper/cicai/supplement.pdf) · [复现步骤](round12/README.md)
+[论文正文](paper/cicai/paper.pdf) · [逐种子结果与区间](paper/cicai/supplement.pdf) · [复现步骤](round13/README.md)
 
-等步数迁移的 Base、Pooled、Paths、Wide 和 Rank 宏平均 MRR 为 0.613250、0.657714、0.663190、0.650689 和 0.647792。在线标准化后，冻结 Rank 的重复边 MRR 在 Coin 上超过 Recency，在 Flight 上接近，在 Review 上差距扩大。YouTube 的 GraphMixer 对照中，Pooled 相对 Paths 增加 0.002198。
+本轮新增 235 个轻量模型。六张 TGB-Seq 图全量比较单图模型和 Smoothed-Count，另对固定候选列表比较 PPR 和等权融合。Flickr、YouTube 和 GoogleLocal 上的融合 MRR 分别为 0.753352、0.723549 和 0.682968。三图迁移实验同时报告纯源图与无标签在线标准化。详见[完整报告](ROUND13.md)。
 
 ## 历史实验
 
 | 报告 | 主要比较 |
 |---|---|
+| [第十二轮](ROUND12.md) | 补充实验矩阵、无标签标准化、GraphMixer 与推理耗时 |
 | [第十一轮](ROUND11.md) | 独立单图和等步数迁移的原始比较 |
 | [第十轮](ROUND10.md) | 联合训练中扩大记录池和学习权重的贡献，附旧版三种子迁移 |
 | [第九轮](ROUND9.md) | 四条候选记录与早池化、逐条编码 |

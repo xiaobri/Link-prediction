@@ -14,3 +14,4 @@ for MODULE in round4/lexical round4/stream round5/history round6/patterns round7
         -fvisibility=hidden -I"$INCLUDE" -I"$HEADERS" "$MODULE.cpp" -o "$TARGET.tmp.so"
     mv "$TARGET.tmp.so" "$TARGET.so"
 done
+PYTHON="$PYTHON" bash round13/count_build.sh

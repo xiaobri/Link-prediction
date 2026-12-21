@@ -1,8 +1,8 @@
 \section{Experimental Design}
 \begin{table}[t]
-\caption{All test events and official negative lists. Train denotes sampled
-supervised queries. The final two rows were first used in this study's independent
-replication. All their test positives are first contacts.}
+\caption{Development and first replication panels. Train counts sampled
+queries. Four further TGB-Seq streams follow the same 100-negative protocol
+(see supplement).}
 \label{tab:datasets}
 \centering\small
 \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrr@{}}
@@ -20,17 +20,13 @@ TGB-Seq & Flickr & 131,072 & 609,679 & 100 & 100.00\\
 \end{table}
 
 \paragraph{Development and replication.}
-Earlier iterations used the public TGB v2 test streams in
-Table~\ref{tab:datasets}. In particular, earlier Flight results motivated our
-first-contact analysis. We found no prior use of Flickr or YouTube in our project
-history, reports or caches.
-After inspecting split sizes and time ranges, we fixed the Base, Pooled and
-Paths comparisons before accessing test negatives. The eight-slot social
-fits, GraphMixer check, transfer Base and Pooled, and online diagnostic
-were added after these results were known.
-We used the supplied splits and all 100 negatives per event in file order,
-including repeated entries. These social graphs test the fixed comparison with
-local training. Neither contributed to tuning or joint fitting.
+Public TGB v2 tests informed development, especially Flight.
+We fixed the four-record comparison before using the official Flickr and
+YouTube test lists. We added the eight-record comparison, GraphMixer
+and transfer diagnostics later. We specified Mean8 versus Wide before
+scoring four further TGB-Seq streams. All retain supplied splits,
+candidate order and duplicate negatives. None enters joint training.
+We report the subsequent PPR mixture as exploratory.
 
 \paragraph{Training the compact models.}
 We sample queries without replacement after the first 60\% of each training
@@ -38,7 +34,7 @@ stream, extending the prefix to a timestamp boundary. All events contribute
 to history. Up to half the training negatives are distinct prefix neighbors,
 the remainder uniform draws without replacement outside that pool. We exclude
 all simultaneous positives of the source. The sampling range covers public
-destination IDs on TGB and training destination IDs on TGB-Seq. The training
+destination IDs on TGB and the training destination ID range on TGB-Seq. The training
 pool defines prefix features at test time. Review and Coin use past log-base-two
 weights after replacing zero by one. Other graphs use unit weights.
 

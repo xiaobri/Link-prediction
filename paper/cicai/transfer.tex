@@ -43,7 +43,7 @@ Flight & .85147 & .80303 & .89350 & .84725 & .89877 & .75558 & .10716\\
 \end{table}
 
 \paragraph{Which candidates displace repeat positives?}
-All five transferred models trail Recency on repeats on all three graphs.
+All five models in Table~\ref{tab:transfer} trail Recency on repeats.
 We freeze Rank and move visited candidates first, preserving order and ties
 within each group (Table~\ref{tab:online}). A repeat can gain only by passing
 unseen competitors. Under source scaling this lifts mean repeat MRR above Recency on all
@@ -68,10 +68,11 @@ The remaining deficit reflects ordering among visited candidates.
 MRR alone cannot establish probability miscalibration.
 
 \section{Limitations and Conclusion}
-Our main evidence concerns compact predictors built on history statistics.
-One GraphMixer check cannot establish generality across end-to-end
-temporal GNNs or Transformers. The original TGB tests informed development.
-The two social graphs cover just 23 and 13 test days and no repeats.
-Only 402 first-contact flights involve a new endpoint. All tests use sampled
-candidates. For applications prioritizing discovery, report support and
+On all nine graphs with local fits, Sum8 gains over Base when the
+positive has a record and loses otherwise. The cost of compression
+also depends on the fit. On Review, Sum8 loses
+0.00010 to Wide locally and 0.01510 in transfer. The latter contrast
+includes changes in both weights and scaling. One GraphMixer check
+cannot establish generality. All tests use sampled lists, and the PPR
+mixture depends on the candidate set. We recommend reporting support and
 first-contact accuracy alongside repeat performance.

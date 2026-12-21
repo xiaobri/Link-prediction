@@ -9,7 +9,7 @@ else
     cp anonymous-code.zip _build/
 fi
 cp paper.tex abstract.tex experiments.tex results.tex transfer.tex supplement.tex seeds.tex controls.tex \
-    attachment.tex references.bib llncs.cls splncs04.bst _build/
+    compression.tex attachment.tex references.bib llncs.cls splncs04.bst _build/
 cp figures/{pipeline,composition,transfer}.pdf _build/figures/
 (
     cd _build

@@ -17,6 +17,10 @@ from round11.train import ARMS, NEW, OUT, WIDTHS, load, metadata, methods_for, p
 def reciprocal(scores: np.ndarray, name: str, mult: np.ndarray) -> np.ndarray:
     if name not in NEW:
         return metrics(name, scores, mult)
+    return sequence_reciprocal(scores, mult)
+
+
+def sequence_reciprocal(scores: np.ndarray, mult: np.ndarray) -> np.ndarray:
     from tgb_seq.LinkPred.evaluator import Evaluator
 
     if (scores.shape != (len(mult), 101) or not np.isfinite(scores).all()

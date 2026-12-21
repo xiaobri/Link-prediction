@@ -6,11 +6,25 @@
 
 **[When Does Path Evidence Help Compact Feature-Based Temporal Link Predictors?](paper/cicai/paper.pdf)**
 
-[正文 10 页与参考文献 1 页](paper/cicai/paper.pdf) · [补充材料与匿名代码](paper/cicai/supplement.pdf) · [LaTeX 与编译](paper/cicai/) · [第十二轮报告](ROUND12.md) · [复现](round12/README.md)
+[正文 10 页与参考文献 1 页](paper/cicai/paper.pdf) · [补充材料与匿名代码](paper/cicai/supplement.pdf) · [LaTeX 与编译](paper/cicai/) · [第十三轮报告](ROUND13.md) · [复现](round13/README.md)
 
-1. 在两张测试事件均为首次接触的图上，四条记录的 Paths 相对 Base 提高 0.026089 和 0.015677 MRR。真实目标无路径支持时，两图都出现回退。Flickr 和 YouTube 的八槽对照与 TGB-Seq 原文八个外部模型见 [Table 4](paper/cicai/paper.pdf#page=8)。
+1. 在两张测试事件均为首次接触的图上，四条记录的 Paths 相对 Base 提高 0.026089 和 0.015677 MRR。真实目标无路径支持时，两图都出现回退。六张 TGB-Seq 图的本地比较见 [Table 4](paper/cicai/paper.pdf#page=8)，八个原文基线见[补充材料](paper/cicai/supplement.pdf#page=13)。
 2. **早池化的效果取决于骨干。** 轻量模型中 Pooled 保留四槽 Paths 增益的 98.3% 和 98.1%，缓存打分的配对吞吐比分别为 1.23 和 1.22。在 YouTube 的 GraphMixer 上，Pooled 五次都超过 Paths，平均高 0.002198。
-3. **迁移差距对标准化敏感。** 纯源图标准化时，五个模型的重复边均值都输给 Recency。冻结 Rank 并用过去的无标签候选特征在线标准化，Coin 反超，Flight 差距缩小，Review 更差。按已见优先重排仍能改善重复边，同时损害首次接触。详见 [Table 5](paper/cicai/paper.pdf#page=9) 与 [Table 6](paper/cicai/paper.pdf#page=10)。
+3. **迁移差距对标准化敏感。** 纯源图标准化时，五个模型的重复边均值都输给 Recency。冻结 Rank 并用过去的无标签候选特征在线标准化，Coin 反超，Flight 差距缩小，Review 更差。按已见优先重排仍能改善重复边，同时损害首次接触。详见 [Table 5](paper/cicai/paper.pdf#page=10) 与 [Table 6](paper/cicai/paper.pdf#page=10)。
+
+### 第十三轮 · 八槽路径压缩与扩散
+
+[实验报告与区间](ROUND13.md) · [复现](round13/README.md) · [数据核验](round13/DATA.md) · [网络](round13/model.py) · [Time-decay PPR](round13/PPR.md) · [Smoothed-Count](round13/COUNT.md)
+
+新增 GoogleLocal、Yelp、Taobao 和 WikiLink，六张 TGB-Seq 图共 7,397,560 条测试查询。预先指定的 Mean8 在 Flickr 和 YouTube 的十次配对中均低于 Wide。Sum8 将每候选路径缓存从 128 字节缩小到 32 字节，计入 Base 后缩小 25%。两图显存内打分约快 68%，包含主机传输和现场压缩时约快 28%。
+
+下表三张图使用完整官方测试列表。等权融合在每个候选列表上结合 Sum8 与扩散分数，需要额外的 PPR 计算。WikiLink 的 4,096 条抽样查询上，融合比 PPR 低 0.005660。其他图的全量单图成绩与同列表抽样对照分开列在[第十三轮报告](ROUND13.md)。
+
+| 图 | Wide | Sum8 | Smoothed-Count | PPR | Sum8 + PPR |
+|---|---:|---:|---:|---:|---:|
+| Flickr | 0.745122 | 0.745011 | 0.545017 | 0.719278 | 0.753352 |
+| YouTube | 0.690599 | 0.690465 | 0.615363 | 0.705594 | 0.723549 |
+| GoogleLocal | 0.478973 | 0.479091 | 0.313745 | 0.678964 | 0.682968 |
 
 ### 第十二轮 · 补充对照
 

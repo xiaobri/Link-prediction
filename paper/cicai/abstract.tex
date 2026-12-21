@@ -1,21 +1,19 @@
 \begin{abstract}
-How much history helps predict a link that has never occurred?
-We study compact feature-based temporal link predictors on five graphs.
-In five-seed independent fits, adding four candidate-specific path records
-improves mean reciprocal rank (MRR) by 0.026089 on Flickr and 0.015677
-on YouTube. Both gains reverse when the true destination has no supporting
-record. A six-event construction shows that pooling before encoding can
-erase the association between recency and support. In practice, early
-pooling retains over 98\% of the mean gain on both graphs and increases
-cached scoring throughput by about 22--23\%. On YouTube, encoding records
-individually has a small advantage in the compact model, while early
-pooling wins in all five matched GraphMixer fits.
-On 179,690 flights without prior service in either direction, expanding to
-eight weighted records adds 0.007056 in joint MRR.
-In cross-graph transfer, all five source-standardized models trail a
-recency rule on repeats. With fixed Rank weights, updating input moments
-from unlabeled target history reverses this deficit on Coin, narrows
-it on Flight and worsens it on Review. Errors between visited and unseen candidates therefore
-depend on both the graph and the choice of standardization.
+A candidate destination can have several historical paths from a source.
+How much does a temporal link predictor lose by summing their features
+before applying a nonlinear encoder? We compare the same records,
+initialization and training schedule on nine graphs. A six-event construction
+shows that summation can erase the association between recency and support.
+On Flickr and YouTube, however, summing eight records reduces the path
+cache from 128 to 32 bytes per candidate and increases cached scoring
+throughput by 68\%, with mean reciprocal rank (MRR) losses of 0.00011
+and 0.00013. Transfer can amplify the loss. On Review it grows from
+0.00010 with local training to 0.01510 with weights and normalization
+from two other graphs. We also test whether local records complement
+time-decayed personalized PageRank. An exploratory equal mixture improves
+on PageRank by 0.03407 on Flickr and 0.01795 on YouTube. It loses
+0.00566 on a sample of 4,096 WikiLink queries and requires a separate
+diffusion computation. We distinguish record coverage,
+compression and cross-graph normalization in the resulting predictions.
 \keywords{Temporal link prediction \and Path evidence \and Distribution shift}
 \end{abstract}

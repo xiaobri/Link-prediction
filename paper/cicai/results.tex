@@ -35,43 +35,71 @@ External budgets and implementations differ.
 Candidate indexing and same-time access complicate comparisons with
 higher scores~\cite{keskivalkama2026clockrace}. External predictions are unavailable for paired tests.
 
-\subsection{First Contacts on Two Social Graphs}
+\subsection{Local Records and Global Diffusion}
 \begin{table}[t]
-\caption{TGB-Seq test MRR. Left, three-run means from Table 4 of the
-ICLR proceedings version of~\cite{yi2025tgbseq}, divided by 100. Right,
-five-seed local means and paired differences. Training budgets and
-implementations differ. The supplement gives uncertainty estimates.}
+\caption{Full test MRR on TGB-Seq. Count and PPR are local implementations
+of~\cite{qarkaxhija2026smoothed,fei2026proximity}. Mix averages Sum8 and PPR
+list probabilities. Dashes denote sample-only comparisons in the supplement. Learned entries average five runs.}
 \label{tab:new}
-\centering\small
-\setlength{\tabcolsep}{2pt}
-\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrr@{\hspace{12pt}}lrr@{}}
+\centering\footnotesize
+\setlength{\tabcolsep}{1.4pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrrrr@{}}
 \toprule
-Published & Flickr & YouTube & Single graph & Flickr & YouTube\\
+Graph & Base & Paths & Wide & Sum8 & Mean8 & Count & PPR & Mix\\
 \midrule
-JODIE & .4621 & .4167 & Base & .717041 & .674638\\
-DyRep & .3804 & .3512 & Pooled & .742694 & .690019\\
-TGAT & .2353 & .4356 & Paths & .743131 & .690315\\
-TGN & .4603 & .5516 & Wide & .745122 & .690599\\
-CAWN & .4869 & .4755 & Rank & .745196 & .690728\\
-\cmidrule(l){4-6}
-TCL & .4000 & .5017 & Paths $-$ Base & $+.026089$ & $+.015677$\\
-GraphMixer & .4501 & .5887 & Paths $-$ Pooled & $+.000436$ & $+.000297$\\
-DyGFormer & .4958 & .4608 & Rank $-$ Paths & $+.002066$ & $+.000412$\\
+Flickr & .71704 & .74313 & .74512 & .74501 & .74480 & .54502 & .71928 & .75335\\
+YouTube & .67464 & .69032 & .69060 & .69047 & .69033 & .61536 & .70559 & .72355\\
+\midrule
+GoogleLocal & .43754 & .47916 & .47897 & .47909 & .47899 & .31374 & .67896 & .68297\\
+Yelp & .63091 & .66095 & .66179 & .66137 & .66171 & .53145 & --- & ---\\
+Taobao & .61636 & .64173 & .64158 & .64195 & .64134 & .59533 & --- & ---\\
+WikiLink & .73155 & .77440 & .77614 & .77561 & .77558 & .55964 & --- & ---\\
 \bottomrule
 \end{tabular*}
 \end{table}
 
-On 842,544 first contacts (Table~\ref{tab:new}), Pooled retains 98.3\% and
-98.1\% of the gain from Base to Paths. Paths beats Pooled in all ten fits.
-On Flickr, widening alone adds 0.001992 of Rank's 0.002066 gain over Paths.
-On YouTube the interval for Rank minus Paths includes zero.
+On 842,544 first contacts across Flickr and YouTube, four-record Pooled
+retains 98.3\% and 98.1\% of the Paths gain over Base. When the true
+destination has a record, Paths gains 0.03358 and 0.03031. Otherwise it
+loses 0.01501 and 0.01159. Negatives may still have records. This diagnostic
+uses the positive identity and cannot select a model at inference.
 
-An exploratory split shows why first contact alone is insufficient.
-When the true destination has a record, Paths gains 0.033581 over Base
-on Flickr (515,668 events) and 0.030305 on YouTube (151,549). Otherwise
-it loses in every seed, by 0.015005 and 0.011586 on average. Negatives
-can still receive records, and fitted weights differ. This split depends on
-the true destination and cannot guide model choice at inference.
+At eight slots, Mean8 trails Wide by 0.00032 and 0.00027 on the two
+social graphs, losing in all ten fits. Sum8 narrows the gaps to 0.00011
+and 0.00013. On an RTX A6000 with 512 queries per batch, Sum8 scores
+about 571,000 cached lists per second versus 340,000 for Wide.
+These rates exclude replay, host transfer and PPR. When we include host
+transfers, the speed ratio falls from 1.68 to 1.53 with a packed cache
+and to 1.28 when packing during scoring.
+
+On the four additional streams, Mean8 minus Wide ranges from
+$-0.00056$ on WikiLink to $+0.00002$ on GoogleLocal. Sum8 loses
+0.00042 on Yelp and 0.00053 on WikiLink, while its point estimates
+are higher on GoogleLocal and Taobao. With frozen Wide weights,
+substituting Mean8 leaves every positive rank unchanged on lists
+where each candidate has at most one record. Retraining can still
+affect these queries.
+
+\paragraph{Does local evidence add to diffusion?}
+Using published PPR configurations, we update after each timestamp
+and normalize diffusion mass over the supplied list. We average it equally
+with the model softmax, keeping the model ranking when mass is zero.
+Replacing Base by Sum8 in this mixture adds 0.01073, 0.00567 and
+0.00161 on Flickr, YouTube and GoogleLocal, respectively. All three
+paired intervals exclude zero. GoogleLocal illustrates the cost of limited
+coverage. PPR alone exceeds Sum8 by 0.19987 (Table~\ref{tab:new}).
+The mixture improves on PPR by 0.05525 when a record supports the
+positive, but loses 0.03725 otherwise. Only 44.6\% of positives have
+support, leaving a net improvement of 0.00400. Using a timestamp-aligned
+batch of 256 events for PPR instead of refreshing at each timestamp
+costs 0.02011 on this graph, more than the gain from mixing.
+
+On three larger graphs we compare all methods on the same 4,096
+uniformly sampled test positions per graph, retaining all earlier events.
+Relative to PPR, the mixture gains 0.01746 on Yelp and 0.01385 on
+Taobao but loses 0.00566 on WikiLink. The Taobao sample spans only
+three time blocks. We reserve these estimates for the matched comparison
+and omit them from Table~\ref{tab:new}.
 
 \subsection{First Contacts and the Cost of Early Pooling}
 \begin{figure}[t]
@@ -93,10 +121,7 @@ On Flight the single-graph contrast is $+0.008017$ versus $+0.000173$.
 
 Under joint training, Base, Pooled and Paths reach macro MRRs of
 0.792211, 0.794000 and 0.794010. The last gap is 0.000010, compared
-with 0.000075 for independent fits. Early pooling saves 3,072 dense multiply--accumulates
-per candidate. On one shared RTX A6000, Pooled and Paths score 361,500 and
-291,804 Flickr queries/s, respectively, at batch size 512. These medians
-include normalization on GPU-resident inputs and exclude replay and I/O.
+with 0.000075 for independent fits. The supplement reports four-slot timings.
 
 \paragraph{When first contacts take priority.}
 On 179,690 flights with neither direction previously served, single-graph

@@ -1,0 +1,379 @@
+\section{How Much Information Does Compression Preserve?}
+
+\paragraph{Mean8 at fixed weights.}
+Let $m>0$ be the number of valid records, $S=\sum_i z_i$,
+$\bar z=S/m$ and $D=\sum_i\|z_i-\bar z\|_2^2$. For the bias-free
+encoder in the paper, in exact arithmetic,
+\[
+ \|r_{\rm Wide}-r_{\rm Mean8}\|_2
+ \leq \tfrac14 \|W_2\|_2\|W_1\|_2^2 D .
+\]
+Indeed $g(x)=x\sigma(x)$ has
+$g''(x)=\sigma(x)(1-\sigma(x))(2-x\tanh(x/2))$.
+For $|x|\leq4$ the bracket has magnitude at most two.
+Outside this range $|g''(x)|\leq |x|\exp(-|x|)<1/2$.
+Expand each activation at $W_1\bar z$. The linear terms cancel on
+summation. The scalar remainders are bounded by one quarter of
+the squared deviations in each hidden coordinate. The Euclidean norm
+of the vector of squared coordinates is at most the squared Euclidean
+norm of the original vector. Summation and multiplication by $W_2$
+give the bound. A zero or singleton set is exact. The bound concerns
+representations at fixed weights. A small score error can change ranks
+at a narrow margin, and training can change every weight.
+
+Each compressed vector stores 16 binary16 values instead of 128 bytes.
+Together with the 256-byte Base vector the cached input shrinks by
+25\%. We sum raw bytes in float32 and store the sums before scaling.
+All experiments retain raw records on disk for matched controls.
+
+\paragraph{Timing.}
+We use 8,192 evenly spaced GPU-resident queries with 100 negatives,
+512 lists per batch and seed zero. We rotate the four measurement
+orders over eight warm-up and 32 measured passes with synchronization.
+Rates include input normalization. They exclude graph construction,
+transfer to the GPU, ranking and PPR. The last column packs the eight
+raw slots during each batch, isolating the additional aggregation cost.
+
+\begin{table}[!ht]
+\caption{Median cached query lists per second on a single RTX A6000.}
+\centering\small
+\begin{tabular}{lrrrr}
+\toprule
+Graph & Wide & Sum8 & Mean8 & Pack and run Mean8\\
+\midrule
+Flickr & 340,271 & 571,068 & 556,935 & 499,535\\
+YouTube & 340,175 & 570,687 & 556,756 & 499,669\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+A separate run starts with page-locked host arrays and returns float32
+scores to the host on the same CUDA stream. We rotate three orders for
+six warm-ups and 30 timed passes. On Flickr and YouTube, Wide processes
+220,466 and 220,827 lists/s. Sum8 reaches 281,729 and 282,043 when
+packing on the GPU inside the timer, and 338,554 and 338,552 with the
+packed host cache. The two Sum8 variants return identical logits. These
+rates still exclude disk access, replay, ranking and diffusion.
+
+\clearpage
+\section{Single-Graph Fits with Identical Training Budgets}
+We trained 235 additional neural models. On four new streams we fit
+seven methods with five seeds each. On the two social graphs we added
+two compressed methods. On TGB we added three single-graph fits and
+two transfer fits per seed and target. Swap runs Mean8 on frozen Wide
+weights. Rank has no independent fit on the three TGB graphs.
+
+\begin{table}[!ht]
+\caption{Single-graph test MRR. The final column requires no further training.}
+\centering\footnotesize
+\setlength{\tabcolsep}{1.2pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrrrr@{}}
+\toprule
+Graph & Base & Pooled & Paths & Wide & Rank & Sum8 & Mean8 & Swap\\
+\midrule
+Flickr & .71704 & .74269 & .74313 & .74512 & .74520 & .74501 & .74480 & .74459\\
+YouTube & .67464 & .69002 & .69032 & .69060 & .69073 & .69047 & .69033 & .68977\\
+\midrule
+GoogleLocal & .43754 & .47925 & .47916 & .47897 & .47897 & .47909 & .47899 & .47895\\
+Yelp & .63091 & .66013 & .66095 & .66179 & .66203 & .66137 & .66171 & .66167\\
+Taobao & .61636 & .64172 & .64173 & .64158 & .64183 & .64195 & .64134 & .64099\\
+WikiLink & .73155 & .77382 & .77440 & .77614 & .77650 & .77561 & .77558 & .77539\\
+\midrule
+Review & .56024 & .56260 & .56269 & .56278 & --- & .56268 & .56268 & .56263\\
+Coin & .89570 & .89832 & .89842 & .89839 & --- & .89830 & .89829 & .89812\\
+Flight & .92270 & .92303 & .92307 & .92332 & --- & .92326 & .92327 & .92296\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\begin{table}[!ht]
+\caption{Differences from Wide, paired intervals and seeds with a positive difference. Mean8 was the primary comparison on the four additional streams.}
+\centering\footnotesize
+\setlength{\tabcolsep}{1.4pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrr@{}}
+\toprule
+Graph & Mean8 & Interval & Wins & Sum8 & Interval & Wins\\
+\midrule
+Flickr & $-.00032$ & $[-.00045,-.00020]$ & 0 & $-.00011$ & $[-.00038,+.00024]$ & 1\\
+YouTube & $-.00027$ & $[-.00044,-.00013]$ & 0 & $-.00013$ & $[-.00033,+.00007]$ & 1\\
+\midrule
+GoogleLocal & $+.00002$ & $[-.00008,+.00012]$ & 4 & $+.00012$ & $[-.00023,+.00044]$ & 3\\
+Yelp & $-.00008$ & $[-.00014,-.00001]$ & 1 & $-.00042$ & $[-.00090,-.00003]$ & 1\\
+Taobao & $-.00024$ & $[-.00258,+.00169]$ & 0 & $+.00037$ & $[-.01103,+.00821]$ & 3\\
+WikiLink & $-.00056$ & $[-.00060,-.00051]$ & 0 & $-.00053$ & $[-.00061,-.00045]$ & 0\\
+\midrule
+Review & $-.00011$ & $[-.00016,-.00006]$ & 0 & $-.00010$ & $[-.00025,+.00005]$ & 2\\
+Coin & $-.00010$ & $[-.00015,-.00006]$ & 0 & $-.00009$ & $[-.00019,-.00001]$ & 1\\
+Flight & $-.00006$ & $[-.00009,-.00002]$ & 1 & $-.00007$ & $[-.00010,-.00003]$ & 0\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+Intervals spanning zero leave both signs plausible. We did not set a
+noninferiority margin. A small empirical gap alone cannot demonstrate
+equivalence. We verified normalization in double precision for all 235 fits.
+
+\clearpage
+\section{Coverage and the Frozen Substitution}
+For each query let $H$ be the largest number of valid records on any
+candidate. In every single-graph fit, replacing the Wide operation by
+Mean8 at fixed weights leaves every positive rank unchanged for $H\le1$.
+Refitting Mean8 can change these ranks because the learned weights also
+depend on training examples with more records.
+\begin{table}[!ht]
+\caption{Low counts events with $H\le1$. Hit is the fraction with at least one record for the true destination. The next two columns compare Sum8 with Base on hits and misses. The last two compare Swap with Wide by $H$.}
+\centering\footnotesize
+\setlength{\tabcolsep}{2pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrr@{}}
+\toprule
+Graph & Low & Hit & On hit & On miss & $H=2$--4 & $H=5$--8\\
+\midrule
+Flickr & 47,221 & .8458 & $+.03581$ & $-.01501$ & $-.00069$ & $-.00053$\\
+YouTube & 89,111 & .6508 & $+.03082$ & $-.01211$ & $-.00145$ & $-.00124$\\
+\midrule
+GoogleLocal & 29,970 & .4460 & $+.10073$ & $-.00609$ & $-.00011$ & $+.00007$\\
+Yelp & 250,032 & .7485 & $+.04383$ & $-.00935$ & $-.00015$ & $-.00016$\\
+Taobao & 997,329 & .6798 & $+.04228$ & $-.00983$ & $-.00039$ & $-.00173$\\
+WikiLink & 702,442 & .7703 & $+.05965$ & $-.00826$ & $-.00111$ & $-.00085$\\
+\midrule
+Review & 127,610 & .4318 & $+.00813$ & $-.00189$ & $-.00017$ & $-.00019$\\
+Coin & 854,247 & .7795 & $+.00405$ & $-.00255$ & $-.00033$ & $-.00037$\\
+Flight & 1,951 & .9998 & $+.00056$ & $-.00428$ & $-.00049$ & $-.00037$\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+The hit and miss groups condition on which candidate is correct. A
+scorer cannot use that label to choose between Base and Sum8. In
+contrast, $H$ is available before the label is revealed. Nonzero $H$
+does not guarantee support for the positive.
+
+\begin{table}[!ht]
+\caption{Additional TGB-Seq event counts. Dup counts lists with a repeated negative. Sim counts lists containing a different simultaneous positive of the source. The final column counts test days.}
+\centering\footnotesize
+\setlength{\tabcolsep}{1.5pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrrr@{}}
+\toprule
+Graph & Train & Validation & Test & Repeats & Dup & Sim & Days\\
+\midrule
+GoogleLocal & 1,802,833 & 67,588 & 43,546 & 0 & 741 & 0 & 104\\
+Yelp & 17,025,551 & 1,702,388 & 1,032,354 & 82,804 & 12,749 & 0 & 1041\\
+Taobao & 13,981,096 & 2,466,625 & 2,406,071 & 450,167 & 13,962 & 0 & 86\\
+WikiLink & 27,635,253 & 3,455,476 & 3,073,045 & 0 & 11,653 & 4,034 & 96\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+Every new stream supplies 131,072 training queries. For each test
+event we retain all 100 supplied negatives in order. WikiLink training draws include 32,877 nodes
+seen only as sources. Four-slot and eight-slot replay agree on the
+first four records for every new candidate.
+
+\clearpage
+\section{Replicating the Two External Controls}
+\paragraph{Time-decay PPR.}
+For an undirected non-loop pair we either retain its latest event or sum
+all event weights. An event of age $a$ days receives weight $2^{-a/h}$
+with half-life $h$. Let $P$ denote the row-normalized adjacency with zero
+rows for isolates. Starting at $p_0=e_u$, use
+$p_{j+1}=\alpha e_u+(1-\alpha)P^\top p_j$. We use Table 5 of
+Fei et al. (arXiv 2610.38385v2) without a new validation search.
+\begin{table}[!ht]
+\caption{Fixed diffusion settings and validation-selected Count backoff.}
+\centering\small
+\setlength{\tabcolsep}{2pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrr@{}}
+\toprule
+Graph & Pair & $h$ (days) & $\alpha$ & Steps & Count\\
+\midrule
+Flickr & latest & 7 & .10 & 3 & continuation\\
+YouTube & latest & 14 & .05 & 5 & marginal\\
+GoogleLocal & sum & $\infty$ & .10 & 9 & continuation\\
+Yelp & latest & 180 & .05 & 7 & marginal\\
+Taobao & latest & 1 & .10 & 5 & marginal\\
+WikiLink & sum & $\infty$ & .20 & 5 & continuation\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+For Flickr and YouTube, local MRR matches the published 0.7193
+and 0.7056 at four decimals. We refresh after every timestamp.
+On GoogleLocal, grouping 256 events and extending to the last tied
+timestamp gives 0.658857, consistent with the reported 0.6589. Updating
+after each timestamp changes 3,183 of 43,546 ranks and raises MRR by
+0.020107. This check was added after observing the discrepancy.
+The comparison tables use strict refresh throughout.
+
+\paragraph{Smoothed-Count.}
+We follow the smoothing procedure of Qarkaxhija and Scholtes
+(arXiv 2609.35364v1) with a five-position window. Counts have the validation duration as time
+constant. The recency scale is one hundredth of the training duration.
+Smoothing uses unit strength. For each seed, train with one fixed uniform
+negative per event. Use Adam at 0.01, batch size 256, gradient norm cap
+one, at most 100 epochs and patience ten. For each graph choose the backoff
+by mean best validation MRR over five seeds. We use up to 32,768 validation
+queries and 100 sampled negatives per query.
+
+We apply strict timestamp exclusion during fitting and selection as well
+as testing. The paper changes the test update rule for existing fits.
+We obtain 0.54502 and 0.61536 on the social graphs, compared to 0.5497
+and 0.6158 in its Table 7. The smoothing vocabulary uses the destination
+range through validation. On WikiLink this adds two known training nodes
+before testing. See \texttt{round13/COUNT.md} for the feature specification.
+
+\clearpage
+\section{Matched Diffusion Comparisons}
+For each list, let $p$ be its vector of PPR scores and $s$ a neural
+logit vector. For $\sum p>0$ rank by
+$\tfrac12(\mathrm{softmax}(s)+p/\sum p)$. Otherwise keep $s$.
+Both normalizers include duplicate positions. B and S use Base and
+Sum8, respectively. PPR is deterministic. Each neural run contributes
+its own ranks before averaging.
+\begin{table}[!ht]
+\caption{Matched MRR. The lower panel uses 4,096 sampled queries per graph for every column.}
+\centering\footnotesize
+\setlength{\tabcolsep}{1.5pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrrr@{}}
+\toprule
+Graph & Queries & Count & Wide & Sum8 & PPR & Mix B & Mix S\\
+\midrule
+Flickr & 609,679 & .54502 & .74512 & .74501 & .71928 & .74262 & .75335\\
+YouTube & 232,865 & .61536 & .69060 & .69047 & .70559 & .71788 & .72355\\
+GoogleLocal & 43,546 & .31374 & .47897 & .47909 & .67896 & .68136 & .68297\\
+\midrule
+Yelp & 4,096 & .52628 & .65829 & .65846 & .72545 & .73631 & .74291\\
+Taobao & 4,096 & .60367 & .64222 & .64286 & .72534 & .73217 & .73920\\
+WikiLink & 4,096 & .55198 & .76871 & .76753 & .86148 & .84810 & .85582\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\begin{table}[!ht]
+\caption{Mix S minus each reference with paired intervals. Days counts time blocks represented in the evaluated rows.}
+\centering\footnotesize
+\setlength{\tabcolsep}{1.3pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrr@{}}
+\toprule
+Graph & Days & vs. PPR & Interval & vs. Mix B & Interval\\
+\midrule
+Flickr & 23 & $+.03407$ & $[+.03290,+.03512]$ & $+.01073$ & $[+.01016,+.01128]$\\
+YouTube & 13 & $+.01795$ & $[+.01580,+.02011]$ & $+.00567$ & $[+.00526,+.00610]$\\
+GoogleLocal & 104 & $+.00400$ & $[+.00213,+.00586]$ & $+.00161$ & $[+.00047,+.00276]$\\
+\midrule
+Yelp & 879 & $+.01746$ & $[+.01214,+.02290]$ & $+.00660$ & $[+.00336,+.00991]$\\
+Taobao & 3 & $+.01385$ & $[-.01810,+.01439]$ & $+.00702$ & $[-.00754,+.00769]$\\
+WikiLink & 96 & $-.00566$ & $[-.00990,-.00138]$ & $+.00772$ & $[+.00442,+.01101]$\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+On the three largest test sets we fixed 4,096 uniform positions without
+replacement (NumPy generator seed 1307) and retained all earlier events.
+We budgeted a full run when sample propagation time times the population
+to sample size ratio was at most 720 seconds. This timing heuristic ignores
+shared work. Intervals condition on the sampled positions. Taobao has only
+three represented days, so its block interval is especially fragile.
+
+
+\clearpage
+\section{Transfer and Input Scaling for Compressed Models}
+The source condition uses two other graphs for both weights and input
+moments. Online uses the same frozen weights with the prefix scaler from
+the main paper. Both settings use the full TGB test panels, including the
+original event multiplicities.
+
+\begin{table}[!ht]
+\caption{Transfer MRR. First and repeat show Sum8 minus Wide for each contact type.}
+\centering\small
+\setlength{\tabcolsep}{2pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrr@{}}
+\toprule
+Target & Scaling & Wide & Sum8 & Mean8 & First & Repeat\\
+\midrule
+Review & Source & .36972 & .35462 & .35575 & $-.01513$ & $-.00188$\\
+Review & Online & .14058 & .14611 & .14686 & $+.00554$ & $-.00438$\\
+Coin & Source & .77106 & .77300 & .77266 & $+.00584$ & $+.00140$\\
+Coin & Online & .85329 & .85157 & .85319 & $-.00563$ & $-.00118$\\
+Flight & Source & .81129 & .81670 & .81492 & $+.01251$ & $+.00523$\\
+Flight & Online & .84839 & .83883 & .84622 & $+.00678$ & $-.00997$\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\begin{table}[!ht]
+\caption{All-event differences from Wide within each scaling condition.}
+\centering\footnotesize
+\setlength{\tabcolsep}{1.3pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrr@{}}
+\toprule
+Target & Scaling & Sum8 & Interval & Mean8 & Interval\\
+\midrule
+Review & Source & $-.01510$ & $[-.02421,-.00819]$ & $-.01397$ & $[-.03027,+.00241]$\\
+Review & Online & $+.00552$ & $[-.02907,+.03918]$ & $+.00628$ & $[-.00561,+.01498]$\\
+Coin & Source & $+.00194$ & $[-.02235,+.02286]$ & $+.00160$ & $[-.00483,+.00800]$\\
+Coin & Online & $-.00172$ & $[-.00426,+.00116]$ & $-.00010$ & $[-.00095,+.00085]$\\
+Flight & Source & $+.00541$ & $[-.02266,+.03480]$ & $+.00363$ & $[+.00034,+.00765]$\\
+Flight & Online & $-.00956$ & $[-.01304,-.00637]$ & $-.00218$ & $[-.00471,+.00022]$\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+The largest source-only Sum8 deficit occurs on Review. Updating
+moments reverses its sign but lowers the MRR of every model in the table
+on that graph. Flight improves in absolute terms with updated moments
+while the Sum8 gap becomes negative. These changes make it important
+to report absolute MRR alongside within-condition differences.
+
+\clearpage
+\section{When Does the Mixture Help?}
+We split the matched diffusion results by the presence of a local
+record for the true destination. Each column compares two predictors
+on identical rows. This analysis followed the full social-graph results.
+It preserves the sampling rule from the previous comparisons.
+
+\begin{table}[!ht]
+\caption{Exploratory differences by positive support. The first pair compares Mix S with PPR. The second pair compares Mix S with Mix B.}
+\centering\small
+\setlength{\tabcolsep}{2pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrr@{}}
+\toprule
+Graph & Hit & Miss & Hit & Miss\\
+\midrule
+Flickr & $+.04565$ & $-.02941$ & $+.01371$ & $-.00563$\\
+YouTube & $+.03257$ & $-.00928$ & $+.01198$ & $-.00607$\\
+GoogleLocal & $+.05525$ & $-.03725$ & $+.01377$ & $-.00818$\\
+Yelp & $+.03955$ & $-.04737$ & $+.01060$ & $-.00512$\\
+Taobao & $+.04218$ & $-.04727$ & $+.01270$ & $-.00523$\\
+WikiLink & $+.00797$ & $-.05018$ & $+.01222$ & $-.00699$\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+Across the three full panels and three samples, Mix S improves on PPR
+on hits and loses on misses. Even when both sides include PPR, replacing Base
+by Sum8 has opposite effects in the two groups. The sign change does
+not isolate a causal effect of one record. Fitting with extra features
+can alter all scores, including scores of negatives. A deployable selector
+would need a separate experiment using quantities available before the
+true destination is known.
+
+\paragraph{Published social-graph context.}
+The original benchmark used three runs. The following numbers provide
+context only. Training and evaluation implementations differ, and the
+published runs cannot be paired with ours.
+
+\begin{table}[!ht]
+\caption{TGB-Seq proceedings paper, Table 4, divided by 100.}
+\centering\small
+\setlength{\tabcolsep}{2pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrr@{}}
+\toprule
+Model & Flickr & YouTube & Model & Flickr & YouTube\\
+\midrule
+JODIE & .4621 & .4167 & CAWN & .4869 & .4755\\
+DyRep & .3804 & .3512 & TCL & .4000 & .5017\\
+TGAT & .2353 & .4356 & GraphMixer & .4501 & .5887\\
+TGN & .4603 & .5516 & DyGFormer & .4958 & .4608\\
+\bottomrule
+\end{tabular*}
+\end{table}

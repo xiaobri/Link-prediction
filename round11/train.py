@@ -1,5 +1,6 @@
 """Fit one independent graph or one strictly source-only, update-matched fold."""
 import argparse
+from collections.abc import Callable
 from pathlib import Path
 import time
 
@@ -46,6 +47,11 @@ def metadata(protocol: str, target: str, method: str, seed: int, smoke: bool) ->
     methods = methods_for(protocol, target, method not in ARMS[protocol])
     if method not in methods or seed not in SEEDS:
         raise ValueError("Unsupported method or seed")
+    return schedule(protocol, target, method, seed, smoke, graphs)
+
+
+def schedule(protocol: str, target: str, method: str, seed: int, smoke: bool,
+             graphs: tuple[str, ...]) -> dict:
     # Preserve batch size and match the joint schedule even when decay is mid-pass.
     updates = EPOCHS * BATCHES * (len(SIZES) if protocol == "transfer" else 1)
     batches = 2 if smoke else BATCHES
@@ -107,10 +113,11 @@ def load(meta: dict, device: str = "cpu") -> tuple[nn.Module, Tensor, Tensor]:
 
 
 def optimize(meta: dict, graphs: list[Tensor], paths: list[Tensor],
-             mean: Tensor, scale: Tensor) -> tuple[nn.Module, tuple[int, int]]:
+             mean: Tensor, scale: Tensor,
+             factory: Callable[[str], nn.Module] = model_for) -> tuple[nn.Module, tuple[int, int]]:
     torch.manual_seed(meta["seed"])
     method = meta["method"]
-    net = model_for(method).to(mean.device)
+    net = factory(method).to(mean.device)
     opt = torch.optim.AdamW(net.parameters(), lr=.003, fused=mean.is_cuda)
     steps, decay = 0, None
     for _ in range(meta["passes"]):

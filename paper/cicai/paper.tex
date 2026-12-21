@@ -36,43 +36,35 @@ prioritizing products new to a customer faces a similar choice of objective.
 The endpoints may already be familiar. Predicting a first interaction and predicting
 for an entirely new node require different evidence.
 
-We study compact predictors built on history statistics. We ask three questions.
-\begin{enumerate}
-\item \textbf{Which queries benefit?} First contacts account for over 70\% of the
-joint gain on Coin and Flight, despite representing at most 12.14\% of events.
-We examine how the availability of path records affects this comparison on
-two additional social graphs.
-\item \textbf{When is early pooling sufficient?} A six-event construction
-shows how summation loses information. We measure the cost in MRR and
-throughput and test the aggregation contrast on a second backbone.
-\item \textbf{What changes in transfer?} We separate errors between familiar
-and unseen candidates from errors within each group. We then change
-standardization while keeping the transferred weights fixed.
-\end{enumerate}
+Recent work finds that time-decayed personalized PageRank (PPR) can
+predict new links from historical paths~\cite{fei2026proximity}. We ask
+which information about these paths must survive compression. Holding the
+records fixed, we vary the placement of a nonlinear encoder and test the
+consequences for ranking, storage and inference. We then compare local
+fits to transfer with frozen weights and ask whether a compressed scorer
+adds information to PPR.
 
 \section{Related Work}
 \paragraph{Historical summaries.}
-GraphMixer encodes recent interactions~\cite{cong2023graphmixer}, while
-DyGFormer represents co-occurrence across endpoint histories~\cite{yu2023dygformer}.
-CRAFT~\cite{yi2025craft}, smoothed counts~\cite{qarkaxhija2026smoothed}
-and ClockRace~\cite{keskivalkama2026clockrace} illustrate the strength of
-compact history statistics. Our reference already includes recency, co-visits,
-periodicity and two-hop evidence. This makes it possible to measure what
-individual records add beyond aggregates.
+GraphMixer encodes recent interactions~\cite{cong2023graphmixer} and
+DyGFormer uses co-occurrence~\cite{yu2023dygformer}. CRAFT~\cite{yi2025craft},
+smoothed counts~\cite{qarkaxhija2026smoothed} and ClockRace~\cite{keskivalkama2026clockrace}
+show the utility of compact statistics. Our baseline already includes
+co-visits, periodicity and two-hop evidence.
 
 \paragraph{Paths and sets.}
-Anonymous walks~\cite{wang2021caw}, common neighbors~\cite{zhang2025tncn},
-walk projections~\cite{lu2024tpnet} and neighbor-specific structural
-features~\cite{ding2026hawkeye} all connect a query to intermediate nodes.
-Our records allow directed interactions in either direction and transitions
-between targets of a common source. They need not form a time-increasing walk.
-Following the set-function construction of Deep Sets~\cite{zaheer2017deepsets},
-we compare a shared transformation before summation with the same transformation
-after summation, controlling the records and the weights at initialization.
+Related predictors use anonymous walks~\cite{wang2021caw}, common
+neighbors~\cite{zhang2025tncn}, walk projections~\cite{lu2024tpnet} and
+neighbor-specific features~\cite{ding2026hawkeye}. Fei et al.~\cite{fei2026proximity}
+group queries by how well three-step path counts separate positives from
+negatives. We compare two aggregation orders on the same sets
+of records~\cite{zaheer2017deepsets}. Records include directed edges and
+transitions between destinations of a common source. They need not form
+time-increasing walks.
 
 \paragraph{Generalization.}
 TGB-Seq~\cite{yi2025tgbseq} emphasizes streams with few repeated links.
-We use two of its social graphs to test a fixed design with fresh local fits.
+We fit six of its streams separately.
 GTGT~\cite{luo2026gtgt} studies transfer across observed graphs, and
 CL-DGFM~\cite{ma2026cldgfm} uses synthetic training and labeled target
 context. We fit two graphs and freeze their weights. A separate diagnostic
@@ -83,7 +75,7 @@ updates input moments from the third graph's unlabeled history.
 \centering
 \includegraphics[width=\linewidth]{figures/pipeline.pdf}
 \caption{A query uses one frozen history. The upper branch is the complete Base
-model. The lower branch adds a 16-dimensional vector. All four alternatives
+model. The lower branch adds a 16-dimensional vector. All four alternatives shown
 retain the raw sum as a residual. Only Rank learns relative weights.}
 \label{fig:flow}
 \end{figure}
@@ -211,20 +203,15 @@ scoring layer with unit weights, setting all other weights and biases to zero.
 SiLU is increasing on positive inputs, preserving the difference.\qed
 \end{proof}
 
-\subsection{Separating Coverage from Weighting}
-Wide uses Paths with eight slots. For the $m>0$ valid records let
-$h_i=f(z_i)$, $s_i=h_{i1}$ and $Z=\sum_{i=1}^{m}e^{s_i}$. Rank preserves
-the total weight $m$. Expanding the difference gives
-\begin{align*}
- r_{\rm Rank}&=S+\frac{m}{Z}\sum_{i=1}^{m}e^{s_i}h_i,\\
- r_{\rm Rank}-r_{\rm Wide}
-   &=\frac{1}{Z}\sum_{i=1}^{m}(m e^{s_i}-Z)h_i
-     =\frac{1}{Z}\sum_{1\le i<j\le m}(e^{s_i}-e^{s_j})(h_i-h_j).
-\end{align*}
-Both return zero for $m=0$.
-Equal logits or a single record leave the vector unchanged. The first
-coordinate of the difference is nonnegative, but the scorer need not preserve
-that ordering. Each model still has 24,417 parameters.
+\subsection{Eight Records and One Encoder Call}
+Wide extends Paths to eight slots. Rank weights each $f(z_i)$ by $m$
+times the softmax of its first coordinate over $m$ valid slots, preserving
+the raw sum. For the same eight slots, Sum8 uses $S+f(S)$ and Mean8
+uses $S+m f(S/m)$, with zero output for $m=0$. Both store 16 sums of
+unscaled bytes. Their maximum of 2,040 is exact in binary16, and the
+first column recovers $m$. All four have identical parameter counts.
+At fixed weights, Mean8 equals Wide for identical valid records.
+The supplement bounds the approximation error by within-set dispersion.
 
 \input{experiments}
 \input{results}

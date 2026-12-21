@@ -50,7 +50,7 @@ if __name__ == "__main__":
             bundle.write(path, path.name)
     sources = [
         "paper.tex", "abstract.tex", "experiments.tex", "results.tex", "transfer.tex",
-        "supplement.tex", "seeds.tex", "controls.tex", "attachment.tex",
+        "supplement.tex", "seeds.tex", "controls.tex", "compression.tex", "attachment.tex",
         "references.bib", "llncs.cls", "splncs04.bst",
         "figures/pipeline.pdf", "figures/composition.pdf", "figures/transfer.pdf",
         "figures/draw.py", "build.sh", "check.py",
