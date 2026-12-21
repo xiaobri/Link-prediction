@@ -6,7 +6,10 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 def package(root: Path, output: Path) -> None:
     files = [root / f for f in ("build.sh", "run_tests.sh", "requirements.txt")]
     for folder in [*(f"round{i}" for i in range(4, 14)), "tests"]:
-        files.extend(p for p in (root / folder).iterdir() if p.suffix in {".cpp", ".py"})
+        # Keep the original paper attachment independent of the new experiment.
+        files.extend(p for p in (root / folder).iterdir()
+                     if p.suffix in {".cpp", ".py"}
+                     and not p.name.startswith("test_round15"))
     files.extend(root / p for p in ["round11/fetch.sh", "round11/run.sh", "round12/run.sh"])
     files.extend((root / "round13").glob("*.sh"))
     files.extend((root / "round13").glob("*.md"))

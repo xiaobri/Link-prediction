@@ -2,6 +2,12 @@
 
 动态链路预测实验，研究历史交互顺序、负采样分布和重复访问对排序的影响。
 
+## 论文复现 · Revisiting Temporal Link Prediction through Structural Proximity
+
+[原文与复现结果对照](round15/REPRODUCTION.md) · [复现代码与命令](round15/README.md) · [逐图 CSV](https://github.com/xiaobri/Link-prediction/releases/download/round15-ppr/ppr-comparison.csv) · [扩展实验报告](ROUND15.md) · [结果下载与交互图](https://github.com/xiaobri/Link-prediction/releases/tag/round15-ppr)
+
+时间衰减 PPR 在 Flickr、YouTube、GoogleLocal 的完整测试集上分别得到 0.719278、0.705594、0.658857。按[原论文](https://arxiv.org/pdf/2610.38385#page=6)的显示精度取整，三项均与原表一致。其余 11 张图每图抽取 4,096 条测试事件，另列抽样结果和协议差异。
+
 ## 当前论文 · CICAI / Springer LNCS
 
 **[When Does Path Evidence Help Compact Feature-Based Temporal Link Predictors?](paper/cicai/paper.pdf)**
