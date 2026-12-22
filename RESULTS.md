@@ -2,9 +2,13 @@
 
 ## 论文复现 · Revisiting Temporal Link Prediction through Structural Proximity
 
-[原文与复现结果对照](round15/REPRODUCTION.md) · [复现代码与命令](round15/README.md) · [逐图 CSV](https://github.com/xiaobri/Link-prediction/releases/download/round15-ppr/ppr-comparison.csv) · [扩展实验报告](ROUND15.md) · [结果下载与交互图](https://github.com/xiaobri/Link-prediction/releases/tag/round15-ppr)
+[第十六轮 · 14 图全量结果](ROUND16.md) · [统一负采样、历史协议与复现命令](round16/README.md) · [下载全部结果 ZIP](https://github.com/xiaobri/Link-prediction/releases/download/round16-full/round16-results.zip) · [逐图 CSV 与离线交互图](https://github.com/xiaobri/Link-prediction/releases/tag/round16-full)
 
-时间衰减 PPR 在 Flickr、YouTube、GoogleLocal 的完整测试集上分别得到 0.719278、0.705594、0.658857。按[原论文](https://arxiv.org/pdf/2610.38385#page=6)的显示精度取整，三项均与原表一致。其余 11 张图每图抽取 4,096 条测试事件，另列抽样结果和协议差异。
+原先抽样的 11 张图现已完成全量测评，14 张图合计 22,190,087 条测试事件。按[论文](https://arxiv.org/pdf/2610.38385#page=6)的图类型与刷新设置复算，时间衰减 PPR 在 13 张图上与原文四位小数一致。UCI 复算为 0.788105，原文为 0.7880。
+
+在严格历史和统一 100 个负例下，14 张图等权平均 MRR 为 0.757355（PPR）和 0.790363（加入历史计数与末跳贡献的融合模型）。[完整报告](ROUND16.md)另列按事件等权的结果，并分开比较历史刷新、抽样方式与负例数量的影响。
+
+第十五轮保留[三图全量与十一图抽样对照](round15/REPRODUCTION.md)、[实验报告](ROUND15.md)、[复现命令](round15/README.md)及[当时的 CSV 与交互图](https://github.com/xiaobri/Link-prediction/releases/tag/round15-ppr)。
 
 **[当前报告 · 第十三轮路径压缩、跨图迁移与全局扩散](ROUND13.md)**
 

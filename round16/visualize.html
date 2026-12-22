@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>时间衰减 PPR · 14 图全量测评</title>
+<style>
+:root{color-scheme:light dark;--ink:#192d43;--bg:#fff;--sub:#495e72;--brand:#006b70;--tint:#eaf6f4;--rule:#d5e1e8}
+@media(prefers-color-scheme:dark){:root{--ink:#e3eff7;--bg:#0e1820;--sub:#b4c7d4;--brand:#77d5c9;--tint:#1a3436;--rule:#304957}}
+body{background:var(--bg);color:var(--ink);font:14px/1.6 system-ui,sans-serif;font-variant-numeric:tabular-nums;
+    max-width:1090px;margin:auto;padding:clamp(10px,3vw,36px)}
+small,footer,p,.cap{color:var(--sub)}
+h1,h2{line-height:1.25;letter-spacing:-.02em}
+h1{font-size:clamp(22px,3.5vw,34px);margin:6px 0 16px}h2{font-size:20px;margin:24px 0 6px}
+p{margin:4px 0 14px}footer{border-top:1px solid var(--rule);padding-top:14px;margin-top:20px;font-size:13px}
+small{letter-spacing:.12em;font-weight:bold;color:var(--brand)}
+input{position:absolute;opacity:0;width:1px;height:1px}
+label{display:inline-block;cursor:pointer;border:1px solid var(--rule);border-radius:6px;padding:6px 10px;margin:0 4px 6px 0}
+input:checked+label{color:var(--bg);background:var(--brand);border-color:var(--brand)}
+input:focus-visible+label{outline:2px solid;outline-offset:2px}
+section{display:none}/* switch */
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;white-space:nowrap}
+td,th{text-align:right;padding:8px 9px;border-bottom:1px solid var(--rule)}
+th:first-child,.line>:first-child{text-align:left}
+td b,.line strong{color:var(--brand)}
+tbody tr:hover,.line:hover,.macro{background:var(--tint)}
+.line{display:grid;grid-template-columns:110px 76px 76px minmax(100px,1fr) 90px 186px;
+    gap:10px;align-items:center;text-align:right;font-size:13px;padding:6px 8px;border-bottom:1px solid var(--rule)}
+.line.cap{font-size:12px}
+.axis{display:flex;justify-content:space-between;font-size:11px}
+.track{position:relative;height:22px;background:linear-gradient(to right,transparent var(--zero),var(--sub) var(--zero),var(--sub) calc(var(--zero) + 1px),transparent calc(var(--zero) + 1px))}
+.track i,.track em{display:block;background:var(--brand);position:absolute}
+.track i{height:3px;top:10px;opacity:.6}
+.track em{border-radius:50%;height:9px;width:9px;top:7px;transform:translateX(-50%)}
+@media(max-width:780px){
+    .line{grid-template-columns:1fr 72px 72px;gap:3px 7px;padding:7px 2px}
+    .line .track,.axis{grid-row:2;grid-column:1/-1}
+    .line strong,.line.cap>:nth-child(5){text-align:left}
+    .line>:last-child{grid-column:2/-1;font-size:11px;white-space:nowrap}
+    label{padding:10px 7px;font-size:13px}
+}
+@media print{label,input{display:none}.line,tr{break-inside:avoid}body{padding:0}}
+</style>
+</head>
+<body>
+<small>时序链路预测 / 第十六轮</small>
+<h1>时间衰减 PPR 与融合方法的全量 MRR</h1>
+<p>所有方法评估相同的测试事件。统一组从历史目标中无放回抽取 100 个负例，排除同源同刻正例。</p>
+<main>
+<!-- controls -->
+<!-- panels -->
+</main>
+<footer>各图等权。点为变更后减去基准的 MRR，横线为 10,000 次配对重采样的 95% 区间，竖线为零。
+协议比较固定预测器，重采时间块。融合比较固定严格历史和同一套候选，同时重采时间块和五个训练种子。区间未计入更换抽样种子或验证集的变动。
+项目复算及差值图保留 tgbl-review 的共享编号。</footer>
+</body>
+</html>
