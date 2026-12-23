@@ -2,6 +2,12 @@
 
 动态链路预测实验，研究历史交互顺序、负采样分布和重复访问对排序的影响。
 
+## 第十七轮 · 训练集内校准
+
+[14 图完整报告](ROUND17.md) · [复现说明](round17/README.md) · [下载结果 ZIP](https://github.com/xiaobri/Link-prediction/releases/download/round17-full/round17-results.zip) · [逐表下载 CSV](https://github.com/xiaobri/Link-prediction/releases/tag/round17-full)
+
+保持第 16 轮模型结构不变，在每张图的训练集内按时间留出校准段，分别运行 5 个随机种子。统一 100 负例下，完整融合的图等权 MRR 为 0.791493，比 PPR 高 0.034138，配对 95% 置信区间为 [0.033571, 0.045060]。提升主要来自首次交互，重复交互的差值区间跨零。
+
 ## 论文复现 · Revisiting Temporal Link Prediction through Structural Proximity
 
 [第十六轮 · 14 图全量结果](ROUND16.md) · [统一负采样、历史协议与复现命令](round16/README.md) · [下载全部结果 ZIP](https://github.com/xiaobri/Link-prediction/releases/download/round16-full/round16-results.zip) · [逐图 CSV 与离线交互图](https://github.com/xiaobri/Link-prediction/releases/tag/round16-full)
